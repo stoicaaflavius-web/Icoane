@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Icoana zilei">
+<meta name="theme-color" content="#000000">
+<title>Icoana zilei</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#e8e2d4;
+  font-family:Georgia,"Times New Roman",serif;-webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,#0e0d0a 0%,#030303 70%,#000 100%)}
+.layer{position:absolute;top:0;left:0;right:0;bottom:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  padding:calc(env(safe-area-inset-top) + 2vmin) 2vmin calc(env(safe-area-inset-bottom) + 96px) 2vmin;opacity:0;transition:opacity 2s ease}
+.layer.on{opacity:1}
+.layer img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 0 70px rgba(0,0,0,.85)}
+#msg{position:absolute;top:0;left:0;right:0;bottom:96px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 12vw;
+  font-size:clamp(14px,2vw,20px);opacity:.45;letter-spacing:.04em;pointer-events:none}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:2;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:14px;
+  padding:26px 20px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.88) 55%);text-align:left}
+#cross svg{display:block;width:24px;height:32px}
+#txt{min-width:0;max-width:calc(100% - 50px)}
+#date{font-size:clamp(11px,1.5vw,15px);letter-spacing:.14em;text-transform:uppercase;opacity:.5}
+#name{font-size:clamp(15px,2.4vw,25px);opacity:.82;margin-top:3px;line-height:1.25}
+#si{font-size:clamp(11px,1.5vw,14px);opacity:.42;margin-top:2px;font-style:italic}
+#bar.hide{display:none}
+#badge{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:0;right:0;text-align:center;font:12px -apple-system,system-ui,sans-serif;
+  letter-spacing:.08em;color:#d9b45a;opacity:.7;z-index:3;display:none;pointer-events:none}
+#hint{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:0;right:0;text-align:center;font:13px -apple-system,system-ui,sans-serif;
+  opacity:0;transition:opacity 1s;z-index:3;pointer-events:none;color:#cfc6b0}
+#dim{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none;transition:opacity 4s;z-index:5}
+#back{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9;display:none}
+#menu{position:fixed;left:50%;bottom:0;width:min(100%,620px);max-height:88%;overflow:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box;
+  background:#14120f;border:1px solid #352f25;border-bottom:0;border-radius:18px 18px 0 0;padding:14px 16px calc(22px + env(safe-area-inset-bottom));
+  z-index:10;color:#e6dfcf;font:15px/1.45 -apple-system,system-ui,sans-serif;transform:translate(-50%,105%);transition:transform .3s ease}
+#menu.open{transform:translate(-50%,0)}
+#menu h2{margin:0;font:600 17px Georgia,serif;letter-spacing:.04em}
+#menu h3{margin:18px 0 8px;font:600 12px -apple-system,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a99a76}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.row.sp{justify-content:space-between}
+#menu button{background:#2a251d;color:#eadfc4;border:1px solid #4a4132;border-radius:10px;padding:10px 13px;font:15px -apple-system,system-ui,sans-serif}
+#menu button:active{background:#3a3326}
+#menu button.x{padding:6px 12px;font-size:20px;line-height:1}
+#menu input[type=date],#menu input[type=number],#menu select{background:#1d1a15;color:#eadfc4;border:1px solid #4a4132;border-radius:10px;padding:9px;font:16px -apple-system,system-ui,sans-serif}
+#menu input[type=number]{width:62px}
+#menu input[type=range]{flex:1;min-width:120px}
+#info{background:#1a1712;border-radius:12px;padding:10px 12px;font-size:14px}
+#info b{color:#f1e7cd}
+#info .mut{color:#9b9078;font-size:13px}
+#info a{color:#d9b45a}
+#status{font-size:13px;color:#a99a76;margin-top:8px;min-height:18px}
+label.chk{display:flex;gap:8px;align-items:center}
+.note{font-size:12px;color:#7d745f;margin-top:16px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="msg"></div></div>
+<div id="bar"><div id="cross"></div><div id="txt"><div id="date"></div><div id="name"></div><div id="si"></div></div></div>
+<div id="badge"></div>
+<div id="hint">Dublu-tap pe ecran pentru meniu</div>
+<div id="dim"></div>
+<div id="back"></div>
+
+<div id="menu" role="dialog" aria-label="Meniu">
+  <div class="row sp"><h2>Icoana zilei</h2><button class="x" id="close" aria-label="Închide">×</button></div>
+
+  <h3>Testează o altă dată</h3>
+  <div class="row">
+    <button id="prev">‹</button>
+    <input type="date" id="dp">
+    <button id="next">›</button>
+    <button id="today">Azi</button>
+  </div>
+
+  <h3>Ziua afișată</h3>
+  <div id="info"></div>
+  <div class="row">
+    <button id="other">Altă icoană</button>
+    <button id="pre">Pre-încarcă zilele următoare</button>
+  </div>
+  <div id="status"></div>
+
+  <h3>Setări</h3>
+  <div class="row"><label class="chk"><input type="checkbox" id="sDim"> Întunecare automată noaptea</label></div>
+  <div class="row">de la <input type="number" id="sStart" min="0" max="23"> :00 până la <input type="number" id="sEnd" min="0" max="23"> :00</div>
+  <div class="row">Cât de întunecat: <input type="range" id="sLevel" min="30" max="95"></div>
+  <div class="row"><button id="night">Testează modul de noapte</button></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="sText"> Arată data și numele sărbătorii</label></div>
+  <div class="row">Pre-încarcă <select id="sDays"><option value="7">7 zile</option><option value="14">14 zile</option></select></div>
+  <div class="row"><button id="clear">Șterge memoria locală</button></div>
+  <div class="note" id="wlnote"></div>
+  <div class="note">Calendarul este calculat în aplicație (stil nou, BOR); clasificarea crucilor este orientativă. Icoanele provin de pe Wikimedia Commons, iar autorul și licența fiecărei imagini apar mai sus.</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s);};
+var pad=function(n){return (n<10?'0':'')+n;};
+var isoOf=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+var parseISO=function(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],12);};
+var addDays=function(iso,n){var d=parseISO(iso);d.setDate(d.getDate()+n);return isoOf(d);};
+var todayISO=function(){return isoOf(new Date());};
+var dayNum=function(iso){return Math.round(parseISO(iso).getTime()/864e5);};
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+var stripHTML=function(s){if(!s)return '';try{return (new DOMParser().parseFromString(s,'text/html').body.textContent||'').replace(/\s+/g,' ').trim();}catch(e){return String(s).replace(/<[^>]*>/g,'');}};
+
+/* ========================= CALENDAR ========================= */
+var ZILE=['duminică','luni','marți','miercuri','joi','vineri','sâmbătă'];
+var LUNI=['ianuarie','februarie','martie','aprilie','mai','iunie','iulie','august','septembrie','octombrie','noiembrie','decembrie'];
+function dateText(iso){var d=parseISO(iso);var z=ZILE[d.getDay()];return z.charAt(0).toUpperCase()+z.slice(1)+', '+d.getDate()+' '+LUNI[d.getMonth()]+' '+d.getFullYear();}
+
+var pc={};
+function pascha(y){ // Paștele ortodox (Meeus, calendar iulian) convertit în gregorian
+  if(pc[y])return pc[y];
+  var a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7,m=Math.floor((d+e+114)/31),z=(d+e+114)%31+1;
+  var dt=new Date(y,m-1,z,12);dt.setDate(dt.getDate()+Math.floor(y/100)-Math.floor(y/400)-2);
+  return (pc[y]=dt);
+}
+
+/* Sărbători fixe: LL-ZZ|nume|R=cruce roșie, N=cruce neagră, -=zi obișnuită|căutare Wikimedia (engleză) */
+var FIXE_RAW=[
+'01-01|Tăierea împrejur cea după trup a Domnului; Sf. Vasile cel Mare|R|Basil the Great icon',
+'01-02|Sf. Serafim de Sarov; Sf. Ierarh Silvestru|N|Seraphim of Sarov icon',
+'01-03|Sf. Proroc Maleahi; Sf. Mc. Gordie|N|Prophet Malachi icon',
+'01-04|Soborul Sfinților 70 de Apostoli|N|Synaxis of the Seventy Apostles icon',
+'01-05|Ajunul Bobotezei; Sf. Cuv. Sinclitichia|N|Syncletica of Alexandria icon',
+'01-06|Botezul Domnului (Boboteaza)|R|Theophany Baptism of Christ icon',
+'01-07|Soborul Sf. Proroc Ioan Botezătorul|R|John the Baptist icon Orthodox',
+'01-08|Sf. Cuv. Gheorghe Hozevitul|N|George of Choziba icon',
+'01-09|Sf. Mc. Polieuct|N|Polyeuctus icon',
+'01-10|Sf. Ierarh Grigorie al Nissei|N|Gregory of Nyssa icon',
+'01-11|Sf. Cuv. Teodosie Chinovitul|N|Theodosius the Cenobiarch icon',
+'01-12|Sf. Mc. Tatiana|N|Tatiana of Rome icon',
+'01-14|Odovania Praznicului Botezului Domnului|N|Theophany icon',
+'01-15|Sf. Cuvioși Pavel Tebeul și Ioan Colibașul|N|Paul of Thebes icon',
+'01-16|Închinarea Cinstitului Lanț al Sf. Apostol Petru|N|Chains of Saint Peter icon',
+'01-17|Sf. Cuv. Antonie cel Mare|R|Anthony the Great icon',
+'01-18|Sf. Atanasie și Chiril, patriarhii Alexandriei|N|Athanasius of Alexandria icon',
+'01-19|Sf. Cuv. Macarie Egipteanul|N|Macarius of Egypt icon',
+'01-20|Sf. Cuv. Eftimie cel Mare|N|Euthymius the Great icon',
+'01-21|Sf. Cuv. Maxim Mărturisitorul|N|Maximus the Confessor icon',
+'01-22|Sf. Apostol Timotei|N|Timothy apostle icon',
+'01-23|Sf. Ierarh Clement al Ancirei|N|Clement of Ancyra icon',
+'01-24|Sf. Cuv. Xenia|N|Xenia of Rome icon',
+'01-25|Sf. Grigorie Teologul|N|Gregory the Theologian icon',
+'01-27|Aducerea moaștelor Sf. Ioan Gură de Aur|N|John Chrysostom icon',
+'01-28|Sf. Cuv. Efrem Sirul|N|Ephrem the Syrian icon',
+'01-30|Sfinții Trei Ierarhi: Vasile, Grigorie și Ioan|R|Three Holy Hierarchs icon',
+'01-31|Sf. Doctori fără de arginți Chir și Ioan|N|Cyrus and John icon',
+'02-01|Sf. Mc. Trifon|N|Tryphon icon',
+'02-02|Întâmpinarea Domnului|R|Presentation of Jesus at the Temple icon',
+'02-03|Sf. Simeon Primitorul de Dumnezeu și Sf. Proorociță Ana|N|Simeon the God-receiver icon',
+'02-04|Sf. Cuv. Isidor Pelusiotul|N|Isidore of Pelusium icon',
+'02-05|Sf. Mc. Agata|N|Agatha of Sicily icon',
+'02-07|Sf. Cuv. Partenie|N|Parthenius of Lampsacus icon',
+'02-08|Sf. Mare Mc. Teodor Stratilat; Sf. Proroc Zaharia|N|Theodore Stratelates icon',
+'02-09|Odovania Întâmpinării Domnului|N|Presentation of Jesus at the Temple icon',
+'02-10|Sf. Sfințit Mc. Haralambie|R|Haralambos icon',
+'02-11|Sf. Sfințit Mc. Vlasie|N|Blaise of Sebaste icon',
+'02-12|Sf. Ierarh Meletie al Antiohiei|N|Meletius of Antioch icon',
+'02-15|Sf. Apostol Onisim|N|Onesimus icon',
+'02-17|Sf. Mare Mc. Teodor Tiron|N|Theodore Tiron icon',
+'02-18|Sf. Ierarh Leon, papă al Romei|N|Pope Leo the Great icon',
+'02-23|Sf. Sfințit Mc. Policarp|N|Polycarp of Smyrna icon',
+'02-24|Aflarea capului Sf. Ioan Botezătorul|N|John the Baptist head finding icon',
+'02-25|Sf. Ierarh Tarasie al Constantinopolului|N|Tarasios of Constantinople icon',
+'02-29|Sf. Cuv. Casian Romanul|N|John Cassian icon',
+'03-06|Sfinții 42 de Mucenici din Amoreea|N|Forty-two Martyrs of Amorium icon',
+'03-09|Sfinții 40 de Mucenici din Sevastia|R|Forty Martyrs of Sebaste icon',
+'03-12|Sf. Ierarh Grigorie Dialogul, papă al Romei|N|Gregory the Dialogist icon',
+'03-17|Sf. Cuv. Alexie, omul lui Dumnezeu|N|Alexis the Man of God icon',
+'03-18|Sf. Ierarh Chiril al Ierusalimului|N|Cyril of Jerusalem icon',
+'03-25|Buna Vestire|R|Annunciation icon Orthodox',
+'03-26|Soborul Sf. Arhanghel Gavriil|N|Archangel Gabriel icon',
+'03-30|Sf. Cuv. Ioan Scărarul|N|John Climacus icon',
+'04-01|Sf. Cuv. Maria Egipteanca|N|Mary of Egypt icon',
+'04-04|Sf. Ierarh Iosif Imnograful|N|Joseph the Hymnographer icon',
+'04-11|Sf. Ierarh Calinic de la Cernica|N|Calinic of Cernica icon',
+'04-16|Sf. Mc. Agapia, Irina și Hionia|N|Agape Irene Chione icon',
+'04-23|Sf. Mare Mc. Gheorghe, purtătorul de biruință|R|Saint George icon Orthodox',
+'04-25|Sf. Apostol și Evanghelist Marcu|N|Mark the Evangelist icon',
+'04-30|Sf. Apostol Iacob, fratele Sf. Ioan Evanghelistul|N|James son of Zebedee icon',
+'05-01|Sf. Proroc Ieremia|N|Prophet Jeremiah icon',
+'05-02|Sf. Ierarh Atanasie cel Mare (aducerea moaștelor)|N|Athanasius of Alexandria icon',
+'05-05|Sf. Mare Muceniță Irina|N|Irene of Thessaloniki icon',
+'05-06|Sf. Drept Iov cel Mult-Pătimitor|N|Job the Long-suffering icon',
+'05-07|Arătarea Sfintei Cruci pe cer la Ierusalim|N|Sign of the Cross over Jerusalem icon',
+'05-08|Sf. Apostol și Evanghelist Ioan Teologul|R|John the Evangelist icon Orthodox',
+'05-09|Sf. Proroc Isaia|N|Prophet Isaiah icon',
+'05-10|Sf. Apostol Simon Zilotul|N|Simon the Zealot icon',
+'05-11|Sf. Chiril și Metodie, luminătorii slavilor|N|Cyril and Methodius icon',
+'05-12|Sf. Ierarhi Epifanie și Gherman|N|Epiphanius of Salamis icon',
+'05-15|Sf. Cuv. Pahomie cel Mare|N|Pachomius the Great icon',
+'05-21|Sfinții Mari Împărați Constantin și Elena|R|Constantine and Helena icon',
+'05-24|Sf. Cuv. Simeon Stâlpnicul din Muntele Minunat|N|Simeon Stylites the Younger icon',
+'05-25|A treia aflare a capului Sf. Ioan Botezătorul|N|John the Baptist icon',
+'05-27|Sf. Cuv. Ioan Rusul|N|John the Russian icon',
+'06-01|Sf. Mc. Iustin Filosoful|N|Justin Martyr icon',
+'06-09|Sf. Ierarh Chiril al Alexandriei|N|Cyril of Alexandria icon',
+'06-11|Sf. Apostoli Vartolomeu și Barnaba|N|Barnabas the Apostle icon',
+'06-12|Sf. Cuv. Onufrie cel Mare și Petru Atonitul|N|Onuphrius the Great icon',
+'06-14|Sf. Proroc Elisei|N|Prophet Elisha icon',
+'06-19|Sf. Apostol Iuda, fratele Domnului|N|Jude the Apostle icon',
+'06-24|Nașterea Sf. Ioan Botezătorul|R|Nativity of John the Baptist icon',
+'06-29|Sfinții Apostoli Petru și Pavel|R|Saints Peter and Paul icon',
+'06-30|Soborul Sfinților 12 Apostoli|R|Synaxis of the Twelve Apostles icon',
+'07-01|Sf. Doctori fără de arginți Cosma și Damian|N|Cosmas and Damian icon',
+'07-02|Sf. Voievod Ștefan cel Mare și Sfânt; Punerea veșmântului Maicii Domnului|N|Stephen the Great Moldavia icon',
+'07-04|Sf. Ierarh Andrei Criteanul|N|Andrew of Crete icon',
+'07-05|Sf. Cuv. Atanasie Athonitul|N|Athanasius of Athos icon',
+'07-07|Sf. Mare Muceniță Chiriachi|N|Kyriaki icon',
+'07-08|Sf. Mare Mc. Procopie|N|Procopius of Scythopolis icon',
+'07-11|Sf. Mare Muceniță Eufimia|N|Euphemia icon',
+'07-13|Soborul Sf. Arhanghel Gavriil|N|Archangel Gabriel icon',
+'07-15|Sf. Mc. Chiric și Iulita|N|Cyricus and Julitta icon',
+'07-17|Sf. Mare Muceniță Marina|N|Saint Marina icon',
+'07-19|Sf. Cuv. Macrina|N|Macrina the Younger icon',
+'07-20|Sf. Proroc Ilie Tesviteanul|R|Prophet Elijah icon',
+'07-22|Sf. Mironosiță Maria Magdalena|N|Mary Magdalene icon',
+'07-24|Sf. Mare Muceniță Hristina|N|Christina of Tyre icon',
+'07-25|Adormirea Sf. Ana, mama Maicii Domnului|N|Saint Anne mother of Mary icon',
+'07-26|Sf. Mc. Paraschiva și Sf. Sfințit Mc. Ermolae|N|Hermolaus icon',
+'07-27|Sf. Mare Mc. și Tămăduitor Pantelimon|R|Saint Panteleimon icon',
+'08-01|Începutul Postului Adormirii; Scoaterea Sfintei Cruci; Sf. 7 Mc. Macabei|N|Maccabean martyrs icon',
+'08-02|Aducerea moaștelor Sf. Arhidiacon Ștefan|N|Saint Stephen protomartyr icon',
+'08-04|Sfinții 7 tineri din Efes|N|Seven Sleepers of Ephesus icon',
+'08-05|Sf. Cuv. Ioan Iacob Hozevitul|N|Ioan Iacob Hozevitul icon',
+'08-06|Schimbarea la Față a Domnului|R|Transfiguration of Jesus icon Orthodox',
+'08-09|Sf. Apostol Matia|N|Matthias the Apostle icon',
+'08-10|Sf. Arhidiacon și Mc. Laurențiu|N|Lawrence of Rome icon',
+'08-13|Odovania Schimbării la Față; Sf. Cuv. Maxim Mărturisitorul|N|Maximus the Confessor icon',
+'08-14|Ajunul Adormirii; Sf. Proroc Miheia|N|Prophet Micah icon',
+'08-15|Adormirea Maicii Domnului|R|Dormition of the Theotokos icon',
+'08-16|Sf. Mc. Constantin Brâncoveanu cu fiii săi; Sf. Mahramă|R|Constantin Brancoveanu icon',
+'08-18|Sf. Mc. Flor și Lavru|N|Florus and Laurus icon',
+'08-20|Sf. Proroc Samuel|N|Prophet Samuel icon',
+'08-21|Sf. Apostol Tadeu|N|Thaddeus apostle icon',
+'08-23|Odovania Adormirii Maicii Domnului|N|Dormition of the Theotokos icon',
+'08-24|Sf. Mc. Cosma Etolianul|N|Cosmas of Aetolia icon',
+'08-25|Sf. Apostoli Bartolomeu și Tit|N|Bartholomew apostle icon',
+'08-26|Sf. Mc. Adrian și Natalia|N|Adrian and Natalia icon',
+'08-28|Sf. Cuv. Moise Etiopianul|N|Moses the Black icon',
+'08-29|Tăierea capului Sf. Ioan Botezătorul|R|Beheading of John the Baptist icon',
+'08-30|Sf. Ierarhi Alexandru, Ioan și Pavel cel Nou|N|Alexander of Constantinople icon',
+'08-31|Punerea brâului Maicii Domnului|N|Holy girdle Theotokos icon',
+'09-01|Începutul anului bisericesc; Sf. Cuv. Simeon Stâlpnicul|N|Simeon Stylites icon',
+'09-04|Sf. Proroc Moise; Sf. Sfințit Mc. Vavila|N|Prophet Moses icon',
+'09-05|Sf. Proroc Zaharia|N|Prophet Zechariah icon',
+'09-06|Minunea Sf. Arhanghel Mihail din Colose|N|Archangel Michael icon',
+'09-08|Nașterea Maicii Domnului|R|Nativity of the Theotokos icon',
+'09-09|Sf. Drepți Ioachim și Ana|N|Joachim and Anna icon',
+'09-14|Înălțarea Sfintei Cruci|R|Exaltation of the Cross icon',
+'09-15|Odovania Nașterii Maicii Domnului; Sf. Mare Mc. Nichita|N|Theotokos icon',
+'09-16|Sf. Mare Muceniță Eufimia|N|Euphemia the Great Martyr icon',
+'09-17|Sf. Mc. Sofia și fiicele sale Pistis, Elpis și Agapi|N|Saint Sophia and daughters Faith Hope Love icon',
+'09-20|Sf. Mare Mc. Eustatie|N|Eustace icon',
+'09-21|Odovania Înălțării Sfintei Cruci|N|Exaltation of the Cross icon',
+'09-23|Zămislirea Sf. Ioan Botezătorul|N|Conception of John the Baptist icon',
+'09-24|Sf. Întâi Muceniță Tecla|N|Thecla icon',
+'09-26|Adormirea Sf. Apostol și Evanghelist Ioan Teologul|N|John the Evangelist icon',
+'09-27|Sf. Ierarh Antim Ivireanul|N|Anthim the Iberian icon',
+'09-29|Sf. Cuv. Chiriac Sihastrul|N|Cyriacus the Anchorite icon',
+'09-30|Sf. Sfințit Mc. Grigorie al Armeniei|N|Gregory the Illuminator icon',
+'10-01|Acoperământul Maicii Domnului; Sf. Apostol Anania|N|Protection of the Theotokos icon',
+'10-02|Sf. Sfințit Mc. Ciprian și Sf. Mc. Iustina|N|Cyprian and Justina icon',
+'10-03|Sf. Ierarh Dionisie Areopagitul|N|Dionysius the Areopagite icon',
+'10-06|Sf. Apostol Toma|N|Thomas the Apostle icon',
+'10-07|Sf. Mc. Serghie și Vah|N|Sergius and Bacchus icon',
+'10-09|Sf. Apostol Iacob al lui Alfeu|N|James son of Alphaeus icon',
+'10-14|Sf. Cuv. Parascheva de la Iași|R|Paraskevi of the Balkans icon',
+'10-16|Sf. Mc. Longhin Sutașul|N|Longinus the Centurion icon',
+'10-17|Sf. Proroc Osea|N|Prophet Hosea icon',
+'10-18|Sf. Apostol și Evanghelist Luca|R|Luke the Evangelist icon',
+'10-19|Sf. Cuv. Ioan de la Rila; Sf. Proroc Ioil|N|John of Rila icon',
+'10-21|Sf. Cuv. Ilarion cel Mare|N|Hilarion the Great icon',
+'10-23|Sf. Apostol Iacob, fratele Domnului|N|James brother of the Lord icon',
+'10-26|Sf. Mare Mc. Dimitrie, Izvorâtorul de Mir|R|Demetrius of Thessalonica icon',
+'10-27|Sf. Cuv. Dimitrie cel Nou, ocrotitorul Bucureștilor|N|Demetrius of Basarbovo icon',
+'11-01|Sf. Doctori fără de arginți Cosma și Damian din Asia|N|Cosmas and Damian of Asia icon',
+'11-04|Sf. Cuv. Ioanichie cel Mare|N|Joannicius the Great icon',
+'11-08|Soborul Sfinților Arhangheli Mihail și Gavriil|R|Synaxis of Archangel Michael icon',
+'11-09|Sf. Ierarh Nectarie de Eghina|N|Nectarios of Aegina icon',
+'11-11|Sf. Mare Mc. Mina|N|Menas of Egypt icon',
+'11-12|Sf. Ierarh Ioan Milostivul|N|John the Almsgiver icon',
+'11-13|Sf. Ioan Gură de Aur|R|John Chrysostom icon',
+'11-14|Sf. Apostol Filip|N|Philip the Apostle icon',
+'11-15|Începutul Postului Crăciunului; Sf. Cuv. Paisie de la Neamț|N|Paisius Velichkovsky icon',
+'11-16|Sf. Apostol și Evanghelist Matei|N|Matthew the Evangelist icon',
+'11-17|Sf. Ierarh Grigorie Taumaturgul|N|Gregory Thaumaturgus icon',
+'11-19|Sf. Proroc Avdie|N|Prophet Obadiah icon',
+'11-21|Intrarea în Biserică a Maicii Domnului|R|Presentation of Mary at the Temple icon',
+'11-25|Sf. Mare Muceniță Ecaterina|N|Saint Catherine of Alexandria icon',
+'11-30|Sf. Apostol Andrei, cel întâi chemat|R|Andrew the Apostle icon Orthodox',
+'12-01|Sf. Proroc Naum|N|Prophet Nahum icon',
+'12-02|Sf. Proroc Avacum|N|Prophet Habakkuk icon',
+'12-03|Sf. Proroc Sofonie|N|Prophet Zephaniah icon',
+'12-04|Sf. Mare Muceniță Varvara|N|Saint Barbara icon',
+'12-05|Sf. Cuv. Sava cel Sfințit|N|Sabbas the Sanctified icon',
+'12-06|Sf. Ierarh Nicolae|R|Saint Nicholas icon Orthodox',
+'12-07|Sf. Ierarh Ambrozie al Milanului|N|Ambrose of Milan icon',
+'12-09|Zămislirea Maicii Domnului de către Sf. Ana|N|Conception of the Theotokos icon',
+'12-10|Sf. Mc. Mina, Ermoghen și Evgraf|N|Menas Hermogenes Eugraphus icon',
+'12-11|Sf. Cuv. Daniil Stâlpnicul|N|Daniel the Stylite icon',
+'12-12|Sf. Ierarh Spiridon|R|Spyridon of Trimythous icon',
+'12-13|Sf. Mc. Eustratie, Evgheni, Mardarie, Orest și Avxentie|N|Five Martyrs of Sebaste icon',
+'12-15|Sf. Sfințit Mc. Elefterie|N|Eleutherius of Illyricum icon',
+'12-17|Sf. Proroc Daniel și Sfinții Trei Tineri|N|Prophet Daniel and Three Holy Youths icon',
+'12-20|Sf. Ierarh Ignatie Teoforul|N|Ignatius of Antioch icon',
+'12-21|Sf. Mc. Iuliana|N|Juliana of Nicomedia icon',
+'12-22|Sf. Mare Muceniță Anastasia|N|Anastasia of Sirmium icon',
+'12-23|Sfinții 10 Mucenici din Creta|N|Ten Martyrs of Crete icon',
+'12-24|Ajunul Nașterii Domnului; Sf. Cuv. Muceniță Eugenia|N|Nativity of Jesus icon Orthodox',
+'12-25|Nașterea Domnului (Crăciunul)|R|Nativity of Jesus icon Orthodox',
+'12-26|Soborul Maicii Domnului|R|Synaxis of the Theotokos icon',
+'12-27|Sf. Apostol, întâiul Mucenic și Arhidiacon Ștefan|R|Saint Stephen protomartyr icon',
+'12-28|Sfinții 20.000 de Mucenici din Nicomidia|N|Martyrs of Nicomedia icon',
+'12-29|Sfinții 14.000 de prunci uciși de Irod|N|Massacre of the Innocents icon',
+'12-30|Sf. Muceniță Anisia|N|Anysia icon',
+'12-31|Odovania Nașterii Domnului; Sf. Cuv. Melania cea Tânără|N|Melania the Younger icon'
+];
+var FIXE={};
+FIXE_RAW.forEach(function(l){var p=l.split('|');FIXE[p[0]]={n:p[1],lv:p[2],q:p[3]};});
+
+/* Sărbători mobile: [zile față de Paște, nume, nivel, [căutări]] */
+var MOB_RAW=[
+[-70,'Duminica Vameșului și a Fariseului','R',['Publican and Pharisee icon','Parable of the Publican and the Pharisee icon']],
+[-63,'Duminica Fiului Risipitor','R',['Prodigal Son icon','Return of the Prodigal Son icon Orthodox']],
+[-57,'Sâmbăta morților (Moșii de iarnă)','N',['Last Judgment icon','Descent into Hades icon']],
+[-56,'Duminica Înfricoșătoarei Judecăți (Lăsatul secului de carne)','R',['Last Judgment icon Orthodox','Second Coming Last Judgment icon']],
+[-49,'Duminica Izgonirii lui Adam din Rai (Lăsatul secului de brânză)','R',['Expulsion from Paradise icon','Adam and Eve Paradise icon Orthodox']],
+[-48,'Lunea Curată — începutul Postului Mare','N',['Great Lent icon','Ephrem the Syrian icon','Prayer of Saint Ephrem icon']],
+[-44,'Sâmbăta Sf. Mare Mc. Teodor Tiron (minunea colivei)','N',['Theodore Tiron icon','Theodore of Tyre icon']],
+[-42,'Duminica Ortodoxiei','R',['Triumph of Orthodoxy icon','Sunday of Orthodoxy icon']],
+[-35,'Duminica a 2-a din Post (Sf. Grigorie Palama)','R',['Gregory Palamas icon','Transfiguration icon']],
+[-28,'Duminica a 3-a din Post (a Sfintei Cruci)','R',['Veneration of the Cross icon','Exaltation of the Cross icon']],
+[-21,'Duminica a 4-a din Post (Sf. Ioan Scărarul)','R',['Ladder of Divine Ascent icon','John Climacus icon']],
+[-15,'Sâmbăta Acatistului','N',['Akathist Theotokos icon','Theotokos Akathist icon']],
+[-14,'Duminica a 5-a din Post (Sf. Maria Egipteanca)','R',['Mary of Egypt icon','Saint Mary of Egypt icon']],
+[-8,'Sâmbăta lui Lazăr','R',['Raising of Lazarus icon','Resurrection of Lazarus icon']],
+[-7,'Intrarea Domnului în Ierusalim (Floriile)','R',['Entry into Jerusalem icon','Palm Sunday icon Orthodox']],
+[-6,'Lunea Mare','N',['Barren fig tree icon','Christ the Bridegroom icon','Joseph the Patriarch icon']],
+[-5,'Marțea Mare','N',['Parable of the Ten Virgins icon','Wise and Foolish Virgins icon']],
+[-4,'Miercurea Mare','N',['Woman anointing Jesus feet icon','Anointing at Bethany icon']],
+[-3,'Joia Mare — Cina cea de Taină','R',['Last Supper icon Orthodox','Washing of the feet icon','Communion of the Apostles icon']],
+[-2,'Vinerea Mare — Răstignirea Domnului','R',['Crucifixion icon Orthodox','Descent from the Cross icon','Epitaphios icon','Lamentation icon']],
+[-1,'Sâmbăta Mare — Pogorârea la Iad','R',['Harrowing of Hell icon','Anastasis icon Descent into Hades','Christ in the Tomb icon']],
+[0,'Sfintele Paști — Învierea Domnului','R',['Resurrection of Jesus Anastasis icon','Anastasis Orthodox icon Pascha','Resurrection icon Orthodox']],
+[1,'Lunea Luminată','R',['Myrrhbearers at the tomb icon','Women at the empty tomb icon']],
+[2,'Marțea Luminată','R',['Noli me tangere icon','Appearance to Mary Magdalene icon']],
+[3,'Miercurea Luminată','R',['Road to Emmaus icon','Supper at Emmaus icon']],
+[4,'Joia Luminată','R',['Christ appears to the disciples icon','Appearance of Christ to the Apostles icon']],
+[5,'Vinerea Luminată — Izvorul Tămăduirii','R',['Theotokos Life-giving Spring icon','Zoodochos Pege icon']],
+[6,'Sâmbăta Luminată','R',['Descent into Hades icon Resurrection','Resurrection Anastasis fresco icon']],
+[7,'Duminica Sf. Apostol Toma','R',['Doubting Thomas icon','Incredulity of Thomas icon']],
+[14,'Duminica Sfintelor Femei Mironosițe','R',['Myrrhbearers icon','Holy Myrrhbearers icon Joseph of Arimathea']],
+[21,'Duminica Slăbănogului','R',['Healing of the paralytic icon','Paralytic Bethesda icon']],
+[25,'Mijlocul Cincizecimii','N',['Mid-Pentecost icon','Christ teaching in the temple icon']],
+[28,'Duminica Samarinencei','R',['Samaritan woman at the well icon','Christ and the Samaritan woman icon']],
+[35,'Duminica Orbului','R',['Healing of the blind man icon','Christ heals the man born blind icon']],
+[38,'Odovania Paștilor','N',['Resurrection of Jesus icon','Anastasis icon Orthodox']],
+[39,'Înălțarea Domnului (Ziua Eroilor)','R',['Ascension of Jesus icon Orthodox','Ascension icon']],
+[42,'Duminica Sfinților Părinți de la Sinodul I Ecumenic','R',['First Council of Nicaea icon','Council of Nicaea icon Orthodox']],
+[46,'Odovania Înălțării Domnului','N',['Ascension Orthodox icon','Ascension of Christ icon']],
+[48,'Sâmbăta morților (Moșii de vară)','N',['Last Judgment icon','Descent of the Holy Spirit icon']],
+[49,'Pogorârea Sfântului Duh (Rusaliile)','R',['Pentecost icon Orthodox','Descent of the Holy Spirit icon']],
+[50,'Lunea Rusaliilor — Sfânta Treime','R',['Holy Trinity icon Rublev','Old Testament Trinity icon']],
+[55,'Odovania Rusaliilor','N',['Pentecost icon','Holy Spirit icon Orthodox']],
+[56,'Duminica Tuturor Sfinților','R',['All Saints icon Orthodox','All Saints icon']],
+[57,'Începutul Postului Sfinților Apostoli','N',['Twelve Apostles icon','Synaxis of the Twelve Apostles icon']]
+];
+var MOB={};
+MOB_RAW.forEach(function(m){MOB[m[0]]={n:m[1],lv:m[2],q:m[3]};});
+var PRIOR={'-7':1,'-3':1,'-2':1,'-1':1,'0':1,'1':1,'2':1,'3':1,'4':1,'5':1,'6':1,'39':1,'49':1,'50':1};
+
+/* Variații pentru zilele fără icoană dedicată */
+var MARIA=['Theotokos Hodegetria icon','Theotokos Eleusa icon','Theotokos Pantanassa icon','Joy of All Who Sorrow icon','Theotokos Platytera icon','Theotokos of Vladimir icon','Theotokos of Kazan icon','Theotokos of the Sign icon','Theotokos Kykkotissa icon','Theotokos Tikhvin icon','Theotokos Iverskaya icon','Burning Bush Theotokos icon','Unfading Blossom Theotokos icon','Axion Estin Theotokos icon','Theotokos Gorgoepikoos icon'];
+var HRISTOS=['Christ Pantocrator icon','Christ Pantocrator Sinai icon','Christ Savior of the World icon','Christ Emmanuel icon','Christ Great High Priest icon','Christ Mandylion icon','Christ Good Shepherd icon','Christ Zoodotes icon','Christ Not Made by Hands icon'];
+var INGERI=['Archangel Michael icon','Archangel Gabriel icon','Archangel Raphael icon','Synaxis of Archangels icon','Guardian angel icon','Archangel Uriel icon','Angel of Great Counsel icon'];
+var APOSTOLI=['Apostle Peter icon','Apostle Paul icon','Apostle Andrew icon','Apostle John icon','Apostle Philip icon','Twelve Apostles icon','Apostle Bartholomew icon','Apostle Thomas icon','Apostle Matthew icon','Apostle James icon'];
+var PROROCI=['Prophet Elijah icon','Prophet Moses icon','Prophet David icon','Prophet Isaiah icon','Prophet Daniel icon','Prophet Jeremiah icon','Prophet Ezekiel icon','Prophet Jonah icon','Prophet Samuel icon'];
+var IERARHI=['Saint Nicholas icon','Basil the Great icon','Gregory the Theologian icon','John Chrysostom icon','Athanasius of Alexandria icon','Spyridon icon','Gregory Palamas icon','Cyril of Alexandria icon'];
+var MUCENICI=['Saint George icon','Saint Demetrius icon','Saint Panteleimon icon','Saint Catherine icon','Saint Barbara icon','Saint Theodore Stratelates icon','Saint Paraskevi icon','Saint Marina icon'];
+var CUVIOSI=['Anthony the Great icon','Sergius of Radonezh icon','Seraphim of Sarov icon','Mary of Egypt icon','Sabbas the Sanctified icon','Paisius Velichkovsky icon','John Climacus icon','Pachomius icon','Onuphrius icon'];
+var GENERAL=[HRISTOS,MARIA,INGERI,APOSTOLI,PROROCI,IERARHI,MUCENICI,CUVIOSI];
+
+var P_POOL={
+ 'triod':['Publican and Pharisee icon','Prodigal Son icon','Last Judgment icon','Expulsion from Paradise icon','Parable of the Talents icon','Christ teaching icon'],
+ 'postul-mare':['Passion of Christ icon','Crucifixion icon Orthodox','Ephrem the Syrian icon','Ladder of Divine Ascent icon','Man of Sorrows icon Orthodox','Prayer of Saint Ephrem icon','Mary of Egypt icon','Christ in Gethsemane icon','Great Lent icon','Christ the Bridegroom icon','Christ Temptation in the wilderness icon','Transfiguration icon'],
+ 'saptamana-mare':['Passion of Christ icon','Last Supper icon','Washing of the feet icon','Crucifixion icon','Lamentation icon','Christ in Gethsemane icon','Descent from the Cross icon'],
+ 'luminata':['Resurrection of Jesus icon','Myrrhbearers icon','Doubting Thomas icon','Harrowing of Hell icon','Road to Emmaus icon','Anastasis icon Orthodox','Noli me tangere icon','Resurrection Pascha icon Orthodox'],
+ 'penticostar':['Pentecost icon','Holy Trinity icon Rublev','Ascension icon','Healing of the paralytic icon','Samaritan woman icon','Healing of the blind man icon','Myrrhbearers icon','Resurrection icon','Holy Spirit icon Orthodox','Old Testament Trinity icon'],
+ 'rusalii':['Pentecost icon','Holy Trinity icon Rublev','Descent of the Holy Spirit icon','Old Testament Trinity icon','Holy Spirit icon Orthodox'],
+ 'postul-apostolilor':['Apostles icon','Apostles Peter and Paul icon','Twelve Apostles icon','Apostle Andrew icon','Apostle Paul icon','Apostle Thomas icon','Apostle Matthew icon','Apostle Bartholomew icon'],
+ 'postul-adormirii':MARIA,
+ 'postul-craciunului':['Nativity of Jesus icon Orthodox','Prophets icon Orthodox','Jesse Tree icon','Annunciation icon','Prophet Isaiah icon','Prophet Daniel icon','Prophet David icon','Theotokos of the Sign icon','Forefathers icon Orthodox','Mary and Joseph journey to Bethlehem icon'],
+ 'praznice':['Nativity of Jesus icon','Adoration of the Magi icon','Flight into Egypt icon','Massacre of the Innocents icon','Theotokos and Child icon','Circumcision of Jesus icon','Baptism of Jesus icon']
+};
+var P_LABEL={
+ 'triod':'Perioada Triodului (pregătirea pentru Postul Mare)','postul-mare':'Postul Mare','saptamana-mare':'Săptămâna Patimilor',
+ 'luminata':'Săptămâna Luminată','penticostar':'Penticostar (perioada de la Paști la Rusalii)','rusalii':'Săptămâna Rusaliilor',
+ 'postul-apostolilor':'Postul Sfinților Apostoli','postul-adormirii':'Postul Adormirii Maicii Domnului','postul-craciunului':'Postul Nașterii Domnului',
+ 'praznice':'Praznicele Nașterii și Botezului Domnului','peste-an':'Peste an'
+};
+var W_CRUCE=['Exaltation of the Cross icon','Veneration of the Cross icon','Crucifixion icon Orthodox','Holy Cross icon Orthodox','Constantine and Helena Cross icon','Christ Crucified icon','Descent from the Cross icon'];
+var WIN=[
+ {m:'01-06',b:4,a:8,l:'Boboteaza',pool:['Theophany icon','Baptism of Jesus icon','Baptism of Christ Orthodox icon','John the Baptist baptism Jordan icon']},
+ {m:'02-02',b:1,a:7,l:'Întâmpinarea Domnului',pool:['Presentation of Jesus at the Temple icon','Simeon God-receiver icon','Meeting of the Lord icon','Prophetess Anna icon']},
+ {m:'03-25',b:1,a:1,l:'Buna Vestire',pool:['Annunciation icon Orthodox','Annunciation Ustyug icon','Archangel Gabriel icon','Theotokos Annunciation fresco icon']},
+ {m:'08-06',b:1,a:7,l:'Schimbarea la Față',pool:['Transfiguration icon','Transfiguration Sinai icon','Transfiguration Theophanes the Greek icon','Transfiguration Novgorod icon']},
+ {m:'08-15',b:1,a:8,l:'Adormirea Maicii Domnului',pool:['Dormition of the Theotokos icon','Dormition Theotokos fresco icon','Assumption of Mary Orthodox icon','Burial of the Theotokos icon'].concat(MARIA)},
+ {m:'09-08',b:1,a:7,l:'Nașterea Maicii Domnului',pool:MARIA},
+ {m:'09-14',b:1,a:7,l:'Înălțarea Sfintei Cruci',pool:W_CRUCE},
+ {m:'11-21',b:1,a:4,l:'Intrarea în Biserică a Maicii Domnului',pool:MARIA},
+ {m:'12-25',b:5,a:6,l:'Nașterea Domnului',pool:['Nativity of Jesus icon','Adoration of the Magi icon','Theotokos Nativity icon','Flight into Egypt icon','Shepherds Nativity icon']}
+];
+var W_INALT={l:'Înălțarea Domnului',pool:['Ascension of Jesus icon','Ascension Rabbula icon','Ascension Orthodox icon','Ascension of Christ icon']};
+var W_RUS={l:'Rusalii',pool:['Pentecost icon','Holy Trinity icon Rublev','Descent of the Holy Spirit icon','Holy Spirit dove icon Orthodox','Hospitality of Abraham icon']};
+
+function findWin(iso,off){
+  var d=parseISO(iso),y=d.getFullYear(),i,j;
+  for(i=0;i<WIN.length;i++){var w=WIN[i],p=w.m.split('-').map(Number);
+    for(j=-1;j<=1;j++){var fd=new Date(y+j,p[0]-1,p[1],12),diff=Math.round((d-fd)/864e5);if(diff>=-w.b&&diff<=w.a)return w;}}
+  if(off>=40&&off<=46)return W_INALT;
+  if(off>=50&&off<=55)return W_RUS;
+  return null;
+}
+function perioada(off,mmdd){
+  if(off>=-70&&off<=-49)return 'triod';
+  if(off>=-48&&off<=-8)return 'postul-mare';
+  if(off>=-7&&off<=-1)return 'saptamana-mare';
+  if(off>=0&&off<=6)return 'luminata';
+  if(off>=7&&off<=48)return 'penticostar';
+  if(off>=49&&off<=56)return 'rusalii';
+  if(off>=57&&mmdd<='06-28'&&mmdd>='05-15')return 'postul-apostolilor';
+  if(mmdd>='08-01'&&mmdd<='08-14')return 'postul-adormirii';
+  if(mmdd>='11-15'&&mmdd<='12-24')return 'postul-craciunului';
+  if(mmdd>='12-25'||mmdd<='01-06')return 'praznice';
+  return 'peste-an';
+}
+function postText(per,dow,off,mmdd){
+  if(per==='luminata'||per==='rusalii'||per==='praznice')return 'Harți (fără post)';
+  if(per==='postul-mare'||per==='saptamana-mare')return 'Post';
+  if(per==='postul-apostolilor'||per==='postul-adormirii'||per==='postul-craciunului')return 'Perioadă de post';
+  if(off>=-69&&off<=-64)return 'Harți (fără post)';
+  if(dow===3||dow===5)return 'Zi de post (miercuri/vineri)';
+  return 'Fără post';
+}
+var dcache={};
+function dayInfo(iso){
+  if(dcache[iso])return dcache[iso];
+  var d=parseISO(iso),y=d.getFullYear(),mmdd=iso.slice(5),dow=d.getDay();
+  var off=Math.round((d-pascha(y))/864e5);
+  var fix=FIXE[mmdd]||null,mob=MOB[off]||null;
+  if(off===57&&mmdd>'06-28')mob=null;
+  var nume=null,lv='-',si=null,prim=null,sec=null;
+  if(fix&&mob){
+    if(PRIOR[off]||fix.lv!=='R'){nume=mob.n;lv=mob.lv;si=fix.n;prim=mob;sec=fix;}
+    else{nume=fix.n;lv=fix.lv;si=mob.n;prim=fix;sec=mob;}
+  }else if(mob){nume=mob.n;lv=mob.lv;prim=mob;}
+  else if(fix){nume=fix.n;lv=fix.lv;prim=fix;}
+  if(!nume){
+    if(dow===0)nume=(off>=63&&off<=250)?('Duminica a '+((off-49)/7)+'-a după Rusalii'):'Duminică';
+    else nume='Sfinții zilei';
+  }
+  if(dow===0)lv='R';
+  var per=perioada(off,mmdd);
+  var info={iso:iso,off:off,dow:dow,fix:fix,mob:mob,prim:prim,sec:sec,nume:nume,lv:lv,si:si,per:per,
+    perLabel:P_LABEL[per],win:findWin(iso,off),post:postText(per,dow,off,mmdd)};
+  return (dcache[iso]=info);
+}
+function rot(arr,s){var n=arr.length,k=((s%n)+n)%n;return arr.slice(k).concat(arr.slice(0,k));}
+function candidates(info){
+  var c=[],seed=dayNum(info.iso);
+  function add(arr,kind,label){(Array.isArray(arr)?arr:[arr]).forEach(function(q){if(q)c.push({q:q,kind:kind,label:label});});}
+  if(info.prim)add(info.prim.q,'specific',info.prim.n||info.nume);
+  if(info.sec)add(info.sec.q,'specific',info.sec.n||'');
+  if(info.win)add(rot(info.win.pool,seed),'variatie','Variații în jurul praznicului: '+info.win.l);
+  if(P_POOL[info.per])add(rot(P_POOL[info.per],seed),'perioada',info.perLabel);
+  for(var j=0;j<GENERAL.length;j++){var cat=GENERAL[(seed+j)%GENERAL.length];add(rot(cat,Math.floor(seed/GENERAL.length)),'general','Icoană din repertoriul general');}
+  return c;
+}
+
+/* ========================= STORAGE (IndexedDB) ========================= */
+var mem={kv:{},blobs:{}},useMem=false,dbp=null;
+function openDB(){
+  if(dbp)return dbp;
+  dbp=new Promise(function(res){
+    try{
+      var r=indexedDB.open('icoana-zilei',1);
+      r.onupgradeneeded=function(){var d=r.result;d.createObjectStore('kv');d.createObjectStore('blobs');};
+      r.onsuccess=function(){res(r.result);};
+      r.onerror=function(){useMem=true;res(null);};
+      r.onblocked=function(){useMem=true;res(null);};
+    }catch(e){useMem=true;res(null);}
+  });
+  return dbp;
+}
+function idb(store,mode,fn){
+  return openDB().then(function(db){
+    if(!db){return null;}
+    return new Promise(function(res,rej){
+      var tx=db.transaction(store,mode),st=tx.objectStore(store),out=fn(st);
+      tx.oncomplete=function(){res(out&&'result' in out?out.result:undefined);};
+      tx.onerror=tx.onabort=function(){rej(tx.error);};
+    });
+  });
+}
+function idbGet(s,k){if(useMem)return Promise.resolve(mem[s][k]);return idb(s,'readonly',function(st){return st.get(k);}).then(function(v){return useMem?mem[s][k]:v;});}
+function idbSet(s,k,v){if(useMem){mem[s][k]=v;return Promise.resolve();}return idb(s,'readwrite',function(st){st.put(v,k);}).then(function(){if(useMem)mem[s][k]=v;});}
+function idbDel(s,k){if(useMem){delete mem[s][k];return Promise.resolve();}return idb(s,'readwrite',function(st){st.delete(k);});}
+function idbKeys(s){if(useMem)return Promise.resolve(Object.keys(mem[s]));return idb(s,'readonly',function(st){return st.getAllKeys();}).then(function(v){return v||[];});}
+function idbRange(s,lo,hi){
+  if(useMem)return Promise.resolve(Object.keys(mem[s]).filter(function(k){return k>=lo&&k<=hi;}).sort().map(function(k){return {key:k,value:mem[s][k]};}));
+  return openDB().then(function(db){
+    if(!db)return [];
+    return new Promise(function(res,rej){
+      var out=[],tx=db.transaction(s,'readonly'),req=tx.objectStore(s).openCursor(IDBKeyRange.bound(lo,hi));
+      req.onsuccess=function(){var c=req.result;if(c){out.push({key:c.key,value:c.value});c.continue();}else res(out);};
+      req.onerror=function(){rej(req.error);};
+    });
+  });
+}
+
+/* ========================= WIKIMEDIA COMMONS ========================= */
+var API='https://commons.wikimedia.org/w/api.php';
+var BAD=['map','harta','church','interior','monastery','stamp','coin','cathedral','iconostasis','statue','grave','cemetery','relic','street','building','exterior','panorama'];
+var STOP={icon:1,orthodox:1,saint:1,the:1,and:1,of:1,icons:1,from:1,with:1,fresco:1};
+function tokens(q){return q.toLowerCase().split(/[^a-z]+/).filter(function(t){return t.length>2&&!STOP[t];});}
+var chain=Promise.resolve();
+function queued(fn){var p=chain.then(function(){return fn();}).then(function(v){return sleep(300).then(function(){return v;});},function(e){return sleep(300).then(function(){throw e;});});chain=p.catch(function(){});return p;}
+async function jfetch(url,kind){
+  for(var i=0;i<3;i++){
+    var r=await fetch(url,{mode:'cors',credentials:'omit'});
+    if(r.ok)return kind==='blob'?r.blob():r.json();
+    if(r.status===429||r.status>=500){await sleep(2500*(i+1));continue;}
+    throw new Error('HTTP '+r.status);
+  }
+  throw new Error('HTTP retry');
+}
+async function search(q){
+  var ck='srch:'+q,c=await idbGet('kv',ck);
+  if(c)return c;
+  var p=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:q+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'30',
+    prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1920'});
+  var j=await queued(function(){return jfetch(API+'?'+p.toString(),'json');});
+  var pages=Object.keys((j.query&&j.query.pages)||{}).map(function(k){return j.query.pages[k];});
+  var tk=tokens(q),out=[];
+  pages.forEach(function(pg){
+    var ii=pg.imageinfo&&pg.imageinfo[0];
+    if(!ii||!/^image\/(jpeg|png)$/.test(ii.mime))return;
+    var w=ii.width,h=ii.height;if(Math.min(w,h)<600)return;
+    var t=pg.title,tl=t.toLowerCase();
+    if(BAD.some(function(x){return tl.indexOf(x)>=0;}))return;
+    var md=ii.extmetadata||{},s=0;
+    if(/icon|icoan|икон|ikon|εικόν/.test(tl))s+=5;
+    if(h>=w)s+=2;
+    s+=Math.min(w*h/1e6,4);
+    s+=tk.filter(function(x){return tl.indexOf(x)>=0;}).length*1.5;
+    out.push({title:t,thumb:ii.thumburl||ii.url,w:w,h:h,page:ii.descriptionurl,
+      artist:stripHTML(md.Artist&&md.Artist.value).slice(0,120),license:stripHTML(md.LicenseShortName&&md.LicenseShortName.value),
+      desc:stripHTML(md.ImageDescription&&md.ImageDescription.value).slice(0,300),s:s});
+  });
+  out.sort(function(a,b){return b.s-a.s;});
+  var top=out.slice(0,15);
+  await idbSet('kv',ck,top);
+  return top;
+}
+async function getBlob(r){
+  try{
+    var b=await queued(function(){return jfetch(r.thumb,'blob');});
+    if(b&&b.size>30000&&/^image\//.test(b.type))return b;
+  }catch(e){if(e instanceof TypeError)throw e;}
+  return null;
+}
+function relevant(r,tk){if(!tk.length)return true;var s=(r.title+' '+r.desc).toLowerCase();return tk.some(function(t){return s.indexOf(t)>=0;});}
+
+async function usedTitles(iso){
+  var rows=await idbRange('kv','asg:'+addDays(iso,-30),'asg:'+addDays(iso,30)),s={};
+  rows.forEach(function(r){if(r.key!=='asg:'+iso&&r.value)s[r.value.title]=1;});
+  return s;
+}
+/* Alege icoana zilei: dedicată → variații de praznic → perioadă liturgică → repertoriu general.
+   Nicio imagine nu se repetă într-un interval de ±30 de zile. */
+async function pickIcon(iso,opts){
+  opts=opts||{};
+  var info=dayInfo(iso),old=await idbGet('kv','asg:'+iso);
+  var ban={},banList=(await idbGet('kv','ban:'+iso))||[];
+  banList.forEach(function(t){ban[t]=1;});
+  if(opts.force&&old){ban[old.title]=1;banList.push(old.title);await idbSet('kv','ban:'+iso,banList);}
+  var used=await usedTitles(iso),cands=candidates(info);
+  async function tryList(list,strict){
+    for(var i=0;i<list.length;i++){
+      var c=list[i],res;
+      try{res=await search(c.q);}catch(e){if(e instanceof TypeError)throw e;continue;}
+      var tk=tokens(c.q);
+      for(var k=0;k<res.length;k++){
+        var r=res[k];
+        if(used[r.title]||ban[r.title])continue;
+        if(strict&&!relevant(r,tk))continue;
+        var blob=await getBlob(r);
+        if(!blob)continue;
+        var asg={iso:iso,title:r.title,kind:c.kind,label:c.label,query:c.q,page:r.page,artist:r.artist,license:r.license,ts:Date.now()};
+        await idbSet('blobs',r.title,blob);
+        await idbSet('kv','asg:'+iso,asg);
+        return asg;
+      }
+    }
+    return null;
+  }
+  return (await tryList(cands,true))||(await tryList(cands.filter(function(c){return c.kind==='general';}),false));
+}
+
+/* ========================= STARE & UI ========================= */
+var DEF={dim:true,start:23,end:6,level:80,text:true,days:14};
+var S=Object.assign({},DEF);
+try{var sv=JSON.parse(localStorage.getItem('iz-settings')||'null');if(sv)S=Object.assign(S,sv);}catch(e){}
+function saveS(){try{localStorage.setItem('iz-settings',JSON.stringify(S));}catch(e){}}
+var state={iso:todayISO(),real:todayISO(),tok:0,asg:null,pf:false,forceNight:false,retry:null};
+
+function crossSVG(k){
+  if(k==='-')return '';
+  var f=k==='R'?'#c62828':'#0c0c0c',s=k==='R'?'#ef9a9a':'#8c8574';
+  return '<svg viewBox="0 0 24 32"><g fill="'+f+'" stroke="'+s+'" stroke-width=".9" stroke-linejoin="round">'+
+   '<rect x="10.4" y="1" width="3.2" height="30" rx=".6"/><rect x="7" y="4.6" width="10" height="2.4"/>'+
+   '<rect x="3" y="11" width="18" height="2.8"/><path d="M9.2 22.6L14.8 19.6v2.8L9.2 25.4z"/></g></svg>';
+}
+function renderBar(info){
+  $('#date').textContent=dateText(info.iso);
+  $('#name').textContent=info.nume;
+  $('#si').textContent=info.si||'';
+  $('#cross').innerHTML=crossSVG(info.lv);
+  $('#bar').className=S.text?'':'hide';
+  var b=$('#badge');
+  if(info.iso!==state.real){b.style.display='block';b.textContent='MOD TEST · '+dateText(info.iso);}else b.style.display='none';
+  document.title=info.nume+' — Icoana zilei';
+}
+function setMsg(t){$('#msg').textContent=t||'';}
+
+var cur=null;
+async function display(asg){
+  var blob=await idbGet('blobs',asg.title);
+  if(!blob)return false;
+  var url=URL.createObjectURL(blob),layer=document.createElement('div'),img=new Image();
+  layer.className='layer';img.alt='';img.src=url;
+  try{await img.decode();}catch(e){}
+  layer.appendChild(img);$('#stage').appendChild(layer);
+  requestAnimationFrame(function(){requestAnimationFrame(function(){layer.classList.add('on');});});
+  var old=cur;cur={layer:layer,url:url};
+  if(old){old.layer.classList.remove('on');setTimeout(function(){old.layer.remove();URL.revokeObjectURL(old.url);},2300);}
+  return true;
+}
+async function offlineFallback(iso){
+  var rows=await idbRange('kv','asg:0000','asg:9999'),ok=[];
+  for(var i=0;i<rows.length;i++){if(await idbGet('blobs',rows[i].value.title))ok.push(rows[i].value);}
+  if(!ok.length)return null;
+  var a=ok[dayNum(iso)%ok.length];
+  return Object.assign({},a,{kind:'offline',label:'Din memoria locală (fără conexiune)'});
+}
+async function show(iso,opts){
+  opts=opts||{};
+  var tok=++state.tok;state.iso=iso;clearTimeout(state.retry);
+  var info=dayInfo(iso);renderBar(info);renderInfo(info,null);
+  if(!cur)setMsg('Se pregătește icoana zilei…');
+  var old=await idbGet('kv','asg:'+iso),asg=null;
+  try{
+    if(old&&!opts.force&&await idbGet('blobs',old.title))asg=old;
+    else asg=await pickIcon(iso,opts);
+  }catch(e){}
+  if(!asg&&opts.force)asg=old;
+  if(tok!==state.tok)return;
+  if(!asg)asg=await offlineFallback(iso);
+  if(tok!==state.tok)return;
+  var shown=asg?await display(asg):false;
+  if(tok!==state.tok)return;
+  if(shown){setMsg('');}
+  else{
+    setMsg(navigator.onLine?'Caut icoana zilei… (reîncerc în curând)':'Fără internet și fără icoane salvate. Deschide aplicația o dată cu conexiune la internet.');
+    state.retry=setTimeout(function(){show(state.iso);},60000);
+  }
+  state.asg=asg;renderInfo(info,asg);
+  setTimeout(prefetch,3000);
+}
+
+function kindText(k){return {specific:'Icoană dedicată zilei',variatie:'Variație pe lângă un praznic mare',perioada:'Icoană din perioada liturgică',general:'Icoană din repertoriul general (variat)',offline:'Din memoria locală'}[k]||k;}
+function renderInfo(info,asg){
+  var h='<b>'+esc(info.nume)+'</b>';
+  if(info.si)h+='<div class="mut">'+esc(info.si)+'</div>';
+  h+='<div class="mut">'+esc(dateText(info.iso))+' · cruce '+(info.lv==='R'?'roșie':info.lv==='N'?'neagră':'—')+'</div>';
+  h+='<div class="mut">'+esc(info.perLabel)+' · '+esc(info.post)+'</div>';
+  if(asg){
+    h+='<div style="margin-top:8px"><b>'+esc(kindText(asg.kind))+'</b>'+(asg.label&&asg.kind!=='specific'?' — '+esc(asg.label):'')+'</div>';
+    h+='<div class="mut">'+esc((asg.title||'').replace(/^File:/,''))+'</div>';
+    var meta=[];if(asg.artist)meta.push(esc(asg.artist));if(asg.license)meta.push(esc(asg.license));
+    if(meta.length)h+='<div class="mut">'+meta.join(' · ')+'</div>';
+    if(asg.page&&asg.page.indexOf('https://commons.wikimedia.org/')===0)h+='<div class="mut"><a href="'+esc(asg.page)+'" target="_blank" rel="noopener">Pagina sursă (Wikimedia Commons)</a></div>';
+  }
+  $('#info').innerHTML=h;
+  $('#dp').value=info.iso;
+}
+function setStatus(t){$('#status').textContent=t||'';}
+
+/* ----- pre-încărcare & curățenie ----- */
+async function prefetch(){
+  if(state.pf||!navigator.onLine)return;
+  state.pf=true;
+  try{
+    var t=todayISO(),n=S.days;
+    for(var i=0;i<n;i++){
+      var iso=addDays(t,i);setStatus('Pre-încărcare '+(i+1)+'/'+n+'…');
+      var a=await idbGet('kv','asg:'+iso);
+      if(!(a&&await idbGet('blobs',a.title))){
+        try{await pickIcon(iso);}catch(e){if(e instanceof TypeError)break;}
+      }
+    }
+    await cleanup();
+  }catch(e){}
+  state.pf=false;
+  updateCacheStatus();
+}
+async function cleanup(){
+  var t=todayISO(),rows=await idbRange('kv','asg:0000','asg:9999'),keep={},i;
+  var lo=addDays(t,-2),hi=addDays(t,S.days+1);
+  for(i=0;i<rows.length;i++){var d=rows[i].key.slice(4);if(d>=lo&&d<=hi)keep[rows[i].value.title]=1;}
+  var keys=await idbKeys('blobs');
+  for(i=0;i<keys.length;i++)if(!keep[keys[i]])await idbDel('blobs',keys[i]);
+  var old=addDays(t,-45);
+  for(i=0;i<rows.length;i++)if(rows[i].key.slice(4)<old)await idbDel('kv',rows[i].key);
+}
+async function updateCacheStatus(){
+  var t=todayISO(),n=S.days,have=0;
+  for(var i=0;i<n;i++){var a=await idbGet('kv','asg:'+addDays(t,i));if(a&&await idbGet('blobs',a.title))have++;}
+  var txt='Salvate pentru offline: '+have+'/'+n+' zile';
+  try{if(navigator.storage&&navigator.storage.estimate){var e=await navigator.storage.estimate();txt+=' · '+Math.round(e.usage/1048576)+' MB';}}catch(e){}
+  setStatus(txt);
+}
+
+/* ----- dimming, ecran treaz, miezul nopții ----- */
+function isNight(){
+  if(state.forceNight)return true;
+  if(!S.dim)return false;
+  var n=new Date(),h=n.getHours()+n.getMinutes()/60,a=S.start,b=S.end;
+  return a>b?(h>=a||h<b):(h>=a&&h<b);
+}
+function applyDim(){$('#dim').style.opacity=isNight()?S.level/100:0;}
+
+var wl=null;
+async function lockScreen(){
+  try{
+    if(wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;
+    wl=await navigator.wakeLock.request('screen');
+    wl.addEventListener('release',function(){wl=null;wlNote();});
+    wlNote();
+  }catch(e){wl=null;wlNote();}
+}
+function wlNote(){
+  $('#wlnote').textContent=wl?'Ecranul este ținut aprins (Wake Lock activ).':
+   'Wake Lock indisponibil sau neactivat încă. Pe iPhone/iPad setează Setări → Ecran și luminozitate → Blocare automată → Niciodată.';
+}
+function tick(){
+  applyDim();
+  var t=todayISO();
+  if(t!==state.real){
+    var testing=state.iso!==state.real;
+    state.real=t;
+    if(!testing){show(t);}
+    setTimeout(prefetch,5000);
+  }
+}
+
+/* ----- meniu ----- */
+function openMenu(){$('#back').style.display='block';$('#menu').classList.add('open');updateCacheStatus();wlNote();}
+function closeMenu(){$('#back').style.display='none';$('#menu').classList.remove('open');}
+function syncSettings(){
+  $('#sDim').checked=S.dim;$('#sStart').value=S.start;$('#sEnd').value=S.end;$('#sLevel').value=S.level;$('#sText').checked=S.text;$('#sDays').value=String(S.days);
+}
+function bind(){
+  var last=0;
+  $('#stage').addEventListener('pointerup',function(){var n=Date.now();if(n-last<420){last=0;openMenu();}else last=n;});
+  $('#bar').addEventListener('pointerup',function(){var n=Date.now();if(n-last<420){last=0;openMenu();}else last=n;});
+  document.addEventListener('keydown',function(e){if(e.key==='m'||e.key==='M')openMenu();if(e.key==='Escape')closeMenu();});
+  $('#back').addEventListener('click',closeMenu);
+  $('#close').addEventListener('click',closeMenu);
+  $('#dp').addEventListener('change',function(){if($('#dp').value)show($('#dp').value);});
+  $('#prev').addEventListener('click',function(){show(addDays(state.iso,-1));});
+  $('#next').addEventListener('click',function(){show(addDays(state.iso,1));});
+  $('#today').addEventListener('click',function(){show(todayISO());});
+  $('#other').addEventListener('click',function(){
+    if(!navigator.onLine){setStatus('Ai nevoie de internet pentru a căuta altă icoană.');return;}
+    setStatus('Caut altă icoană…');show(state.iso,{force:true}).then(updateCacheStatus);
+  });
+  $('#pre').addEventListener('click',function(){setStatus('Se pornește pre-încărcarea…');prefetch();});
+  $('#night').addEventListener('click',function(){state.forceNight=!state.forceNight;applyDim();$('#night').textContent=state.forceNight?'Oprește testul de noapte':'Testează modul de noapte';});
+  $('#clear').addEventListener('click',function(){
+    if(!confirm('Ștergi icoanele salvate?'))return;
+    openDB().then(function(db){if(db)db.close();var r=indexedDB.deleteDatabase('icoana-zilei');r.onsuccess=r.onerror=r.onblocked=function(){location.reload();};});
+  });
+  function num(id,key,lo,hi){$(id).addEventListener('change',function(){var v=parseInt($(id).value,10);if(isNaN(v))v=DEF[key];S[key]=Math.min(hi,Math.max(lo,v));$(id).value=S[key];saveS();applyDim();});}
+  num('#sStart','start',0,23);num('#sEnd','end',0,23);
+  $('#sDim').addEventListener('change',function(){S.dim=$('#sDim').checked;saveS();applyDim();});
+  $('#sLevel').addEventListener('input',function(){S.level=parseInt($('#sLevel').value,10);saveS();$('#dim').style.transition='none';applyDim();});
+  $('#sLevel').addEventListener('change',function(){$('#dim').style.transition='';});
+  $('#sText').addEventListener('change',function(){S.text=$('#sText').checked;saveS();renderBar(dayInfo(state.iso));});
+  $('#sDays').addEventListener('change',function(){S.days=parseInt($('#sDays').value,10);saveS();updateCacheStatus();});
+  ['pointerup','touchend','click'].forEach(function(ev){document.addEventListener(ev,lockScreen,{passive:true});});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){lockScreen();tick();}});
+  window.addEventListener('online',function(){if(!cur)show(state.iso);setTimeout(prefetch,2000);});
+}
+function touchIcon(){
+  try{
+    var c=document.createElement('canvas');c.width=c.height=180;var x=c.getContext('2d');
+    x.fillStyle='#050505';x.fillRect(0,0,180,180);x.fillStyle='#d9b45a';
+    x.fillRect(82,24,16,132);x.fillRect(58,44,64,11);x.fillRect(36,76,108,14);
+    x.beginPath();x.moveTo(68,128);x.lineTo(112,108);x.lineTo(112,122);x.lineTo(68,142);x.fill();
+    var l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l);
+  }catch(e){}
+}
+
+function init(){
+  syncSettings();bind();touchIcon();applyDim();lockScreen();
+  setInterval(tick,20000);
+  try{if(!localStorage.getItem('iz-hint')){var h=$('#hint');setTimeout(function(){h.style.opacity=.8;},1500);setTimeout(function(){h.style.opacity=0;},8000);localStorage.setItem('iz-hint','1');}}catch(e){}
+  if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){});
+  show(todayISO());
+}
+init();
+})();
+</script>
+</body>
+</html>
