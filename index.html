@@ -97,7 +97,7 @@ body.cover #bar{padding-top:80px;background:linear-gradient(rgba(0,0,0,0),rgba(0
   <div id="status"></div>
 
   <h3>Aprobare icoană</h3>
-  <div class="row"><button id="gbtn">Propuneri din galerie</button><label class="fbtn">Încarcă din telefon<input type="file" id="up" accept="image/*" hidden></label></div>
+  <div class="row"><button id="gbtn">Propuneri din galerie</button><button id="gmore">Încă 6</button><label class="fbtn">Încarcă din telefon<input type="file" id="up" accept="image/*" hidden></label></div>
   <div id="gal"></div>
   <div class="row"><button id="apr">Aprobă și blochează icoana</button></div>
   <h3>Calendar aprobări</h3>
@@ -111,6 +111,7 @@ body.cover #bar{padding-top:80px;background:linear-gradient(rgba(0,0,0,0),rgba(0
   <div class="row">Cât de întunecat: <input type="range" id="sLevel" min="30" max="95"></div>
   <div class="row"><button id="night">Testează modul de noapte</button></div>
   <div class="row"><label class="chk"><input type="checkbox" id="sCover"> Mod Icoană Reală (Full-Screen)</label></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="sOnly"> Arată doar icoanele aprobate (recomandat pe tabletă)</label></div>
   <div class="row"><label class="chk"><input type="checkbox" id="sText"> Arată data, crucea și numele sărbătorii</label></div>
   <div class="row">Pre-încarcă <select id="sDays"><option value="7">7 zile</option><option value="14">14 zile</option></select></div>
   <div class="row"><button id="clear">Șterge memoria locală</button></div>
@@ -500,10 +501,12 @@ function rot(arr,s){var n=arr.length,k=((s%n)+n)%n;return arr.slice(k).concat(ar
 function candidates(info){
   var c=[],seed=dayNum(info.iso);
   function add(arr,kind,label){(Array.isArray(arr)?arr:[arr]).forEach(function(q){if(q)c.push({q:q,kind:kind,label:label});});}
+  var ro=ROFILE[apKey(info)];if(ro)c.push({q:'',titles:ro,kind:'specific',label:'Icoană românească (Muzeul Maramureșului, Sighet)'});
   if(info.prim)add(info.prim.q,'specific',info.prim.n||info.nume);
   if(info.sec)add(info.sec.q,'specific',info.sec.n||'');
   if(info.win)add(rot(info.win.pool,seed),'variatie','Variații în jurul praznicului: '+info.win.l);
   if(P_POOL[info.per])add(rot(P_POOL[info.per],seed),'perioada',info.perLabel);
+  c.push({q:'',cat:'Category:Icons of Romania',kind:'general',label:'Icoane românești (Commons)'});
   for(var j=0;j<GENERAL.length;j++){var cat=GENERAL[(seed+j)%GENERAL.length];add(rot(cat,Math.floor(seed/GENERAL.length)),'general','Icoană din repertoriul general');}
   return c;
 }
@@ -595,12 +598,82 @@ async function search1(q,xt){
   await idbSet('kv',ck,top);
   return top;
 }
-async function search(q){
+async function textSearch(q){
   var a=[];try{a=await search1(q,' Romanian icoană');}catch(e){if(e instanceof TypeError)throw e;}
   var b=await search1(q,''),seen={},out=[];
   a.concat(b).forEach(function(r){if(!seen[r.title]){seen[r.title]=1;out.push(r);}});
   out.sort(function(x,y){return y.s-x.s;});return out.slice(0,20);
 }
+
+/* ===== Sursă curată: categorii Commons „Icons of …” (imagini de icoane, nu fotografii de interior) ===== */
+var CATBAD=/church|iconostas|fresco|mural|monaster|museum|exhibit|by |hagiograph|deesis|group|life of|cathedral|chapel|riza|oklad/i;
+/* Scanări autentice românești (Muzeul Maramureșului, Sighet): zi/sărbătoare → fișiere Commons */
+var ROFILE={
+ '01-06':['File:Icon - Jesus Baptism, from Wood Icon Collection, no. 490, Maramureş Museum in Sighet, Romania.tif'],
+ '12-25':['File:Icon - Jesus Birth, from Glass Icon Collection, no. 115B, Maramureş Museum in Sighet, Romania.tif'],
+ '12-06':['File:Icon - Saint Nicolas, from Glass Icon Collection, no. 5285, Maramureş Museum in Sighet, Romania.tif'],
+ '01-30':['File:Icon - The Three Hierarchs, from Wood Icon Collection, no. 434, Maramureş Museum in Sighet, Romania.tif','File:Icon - The Three Hierarchs, from Glass Icon Collection, no. 606, Maramureş Museum in Sighet, Romania.tif'],
+ 'm-2':['File:Icon - Jesus Crucifixion, from Glass Icon Collection, no. 1752, Maramureş Museum in Sighet, Romania.tif','File:Icon - Madonna Grieving, from Glass Icon Collection, no. 590, Maramureş Museum in Sighet, Romania.tif'],
+ 'm50':['File:Icon - The Trinity, from Glass Icon Collection, no. 559. Maramureş Museum in Sighet, Romania.tif']
+};
+function mkRecs(pages,q,bonus,trust){
+  var tk=tokens(q),out=[];
+  pages.forEach(function(pg){
+    var ii=pg.imageinfo&&pg.imageinfo[0];
+    if(!ii||!/^image\/(jpeg|png|tiff)$/.test(ii.mime))return;
+    var w=ii.width,h=ii.height,t=pg.title,tl=t.toLowerCase(),md=ii.extmetadata||{};
+    var desc=stripHTML(md.ImageDescription&&md.ImageDescription.value).slice(0,300),dd=tl+' '+desc.toLowerCase();
+    if(!trust&&(Math.min(w,h)<700||h<w*1.05||BAD.some(function(x){return tl.indexOf(x)>=0;})||BAD2.some(function(x){return dd.indexOf(x)>=0;})))return;
+    var s=bonus||0,r=h/w;
+    if(r>=1.25&&r<=2.1)s+=3;
+    if(/icon|icoan|икон|ikon/.test(tl))s+=2;
+    if(/google art|museum|muzeu|gallery|tretyak|hermitage|wga|national|collection|tempera/.test(dd))s+=3;
+    if(/roman|român|sighet|brancov|horez|sticl|glass icon/.test(dd))s+=5;
+    s+=Math.min(w*h/1e6,4)+tk.filter(function(x){return tl.indexOf(x)>=0;}).length*1.5;
+    out.push({title:t,thumb:ii.thumburl||ii.url,w:w,h:h,page:ii.descriptionurl,cat:true,
+      artist:stripHTML(md.Artist&&md.Artist.value).slice(0,120),license:stripHTML(md.LicenseShortName&&md.LicenseShortName.value),desc:desc,s:s});
+  });
+  return out;
+}
+var IIP={action:'query',format:'json',origin:'*',prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1920'};
+function apiJ(o){return queued(function(){return jfetch(API+'?'+new URLSearchParams(o).toString(),'json');});}
+function pgs(j){return Object.keys((j.query&&j.query.pages)||{}).map(function(k){return j.query.pages[k];});}
+async function catPages(cat,n){return pgs(await apiJ(Object.assign({generator:'categorymembers',gcmtitle:cat,gcmtype:'file',gcmlimit:String(n)},IIP)));}
+async function byTitles(ts){
+  var ck='tit:'+ts.join('|'),c=await idbGet('kv',ck);if(c)return c;
+  var r=mkRecs(pgs(await apiJ(Object.assign({titles:ts.join('|')},IIP))),'',100,true);
+  await idbSet('kv',ck,r);return r;
+}
+async function catByTitle(cat){
+  var ck='cat2:'+cat,c=await idbGet('kv',ck);if(c)return c;
+  var r=mkRecs(await catPages(cat,60),'',4,false).sort(function(a,b){return b.s-a.s;}).slice(0,25);
+  await idbSet('kv',ck,r);return r;
+}
+async function catSearch(q){
+  var ck='cat1:'+q,c=await idbGet('kv',ck);if(c)return c;
+  var skip={prophet:1,apostle:1,evangelist:1,great:1,martyr:1,saints:1,holy:1},tk=tokens(q).filter(function(t){return !skip[t];});
+  if(!tk.length)return [];
+  var j=await apiJ({action:'query',format:'json',origin:'*',list:'search',srsearch:'intitle:icons '+tk.join(' '),srnamespace:'14',srlimit:'8'});
+  var cats=((j.query&&j.query.search)||[]).map(function(x){return x.title;}).filter(function(t){var l=t.toLowerCase();return /icon/.test(l)&&!CATBAD.test(l)&&tk.every(function(k){return l.indexOf(k)>=0;});});
+  var out=[];
+  if(cats.length){
+    var sj=await apiJ({action:'query',format:'json',origin:'*',list:'categorymembers',cmtitle:cats[0],cmtype:'subcat',cmlimit:'40'});
+    var subs=((sj.query&&sj.query.categorymembers)||[]).map(function(x){return x.title;}).filter(function(t){return !CATBAD.test(t);});
+    subs.sort(function(a,b){return (/roman/i.test(b)?1:0)-(/roman/i.test(a)?1:0);});
+    var list=[[cats[0],0]].concat(subs.slice(0,5).map(function(t){return [t,/roman/i.test(t)?6:0];}));
+    for(var i=0;i<list.length;i++)out=out.concat(mkRecs(await catPages(list[i][0],40),q,list[i][1],false));
+  }
+  var seen={};out=out.filter(function(r){return seen[r.title]?false:(seen[r.title]=1);});
+  out.sort(function(a,b){return b.s-a.s;});out=out.slice(0,30);
+  await idbSet('kv',ck,out);return out;
+}
+async function search(q){
+  var a=[];try{a=await catSearch(q);}catch(e){if(e instanceof TypeError)throw e;}
+  if(a.length>=6)return a;
+  var b=await textSearch(q),seen={};a.forEach(function(r){seen[r.title]=1;});
+  return a.concat(b.filter(function(r){return !seen[r.title];}));
+}
+function searchC(c){if(c.titles)return byTitles(c.titles);if(c.cat)return catByTitle(c.cat);return search(c.q);}
 async function getBlob(r){
   try{
     var b=await queued(function(){return jfetch(r.thumb,'blob');});
@@ -608,7 +681,7 @@ async function getBlob(r){
   }catch(e){if(e instanceof TypeError)throw e;}
   return null;
 }
-function relevant(r,tk){if(!tk.length)return true;var s=(r.title+' '+r.desc).toLowerCase();return tk.some(function(t){return s.indexOf(t)>=0;});}
+function relevant(r,tk){if(r.cat||!tk.length)return true;var s=(r.title+' '+r.desc).toLowerCase();return tk.some(function(t){return s.indexOf(t)>=0;});}
 
 async function usedTitles(iso){
   var rows=await idbRange('kv','asg:'+addDays(iso,-30),'asg:'+addDays(iso,30)),s={};
@@ -628,8 +701,8 @@ async function pickIcon(iso,opts){
   async function tryList(list,strict){
     for(var i=0;i<list.length;i++){
       var c=list[i],res;
-      try{res=await search(c.q);}catch(e){if(e instanceof TypeError)throw e;continue;}
-      var tk=tokens(c.q);
+      try{res=await searchC(c);}catch(e){if(e instanceof TypeError)throw e;continue;}
+      var tk=tokens(c.q||'');
       for(var k=0;k<res.length;k++){
         var r=res[k];
         if(used[r.title]||ban[r.title])continue;
@@ -648,7 +721,7 @@ async function pickIcon(iso,opts){
 }
 
 /* ========================= STARE & UI ========================= */
-var DEF={cover:true,dim:true,start:23,end:6,level:80,text:true,days:14};
+var DEF={onlyAp:false,cover:true,dim:true,start:23,end:6,level:80,text:true,days:14};
 var S=Object.assign({},DEF);
 try{var sv=JSON.parse(localStorage.getItem('iz-settings')||'null');if(sv)S=Object.assign(S,sv);}catch(e){}
 function saveS(){try{localStorage.setItem('iz-settings',JSON.stringify(S));}catch(e){}}
@@ -701,6 +774,7 @@ async function show(iso,opts){
   var old=await idbGet('kv','asg:'+iso),asg=null,ap=await getAp(info);
   try{
     if(ap)asg=ap;
+    else if(S.onlyAp&&!opts.force)asg=await apFallback(iso);
     else if(old&&!opts.force&&await idbGet('blobs',old.title))asg=old;
     else asg=await pickIcon(iso,opts);
   }catch(e){}
@@ -742,7 +816,7 @@ function setStatus(t){$('#status').textContent=t||'';}
 
 /* ----- pre-încărcare & curățenie ----- */
 async function prefetch(){
-  if(state.pf||!navigator.onLine)return;
+  if(state.pf||S.onlyAp||!navigator.onLine)return;
   state.pf=true;
   try{
     var t=todayISO(),n=S.days;
@@ -814,7 +888,13 @@ function tick(){
 function applyCover(){document.body.className=S.cover?'cover':'';}
 function apKey(info){return (info.prim&&info.prim===info.mob)?'m'+info.off:info.iso.slice(5);}
 async function getAp(info){var a=await idbGet('kv','ap:'+apKey(info));if(a&&await idbGet('blobs',a.title))return Object.assign({},a,{approved:true,iso:info.iso});return null;}
-var galCand=[],calM=null;
+var galCand=[],galOff=0,calM=null;
+function showGal(){
+  var g=$('#gal');g.innerHTML='';
+  if(galOff>=galCand.length)galOff=0;
+  galCand.slice(galOff,galOff+6).forEach(function(r,j){var im=new Image(),i=galOff+j;im.src=r.thumb.replace(/\/\d+px-/,'/330px-');im.title=r.title;im.onclick=function(){pickGallery(i,im);};g.appendChild(im);});
+  setStatus(galCand.length?'Propunerile '+(galOff+1)+'–'+Math.min(galOff+6,galCand.length)+' din '+galCand.length+'. Atinge una ca s-o vezi pe ecran.':'Nu am găsit propuneri potrivite.');
+}
 async function useBlob(b,m){
   var iso=state.iso,info=dayInfo(iso),k='ap:'+apKey(info),had=await idbGet('kv',k);
   if(had)await idbDel('kv',k);
@@ -826,14 +906,12 @@ async function useBlob(b,m){
 async function loadGallery(){
   var info=dayInfo(state.iso),out=[],seen={},cs=candidates(info);setStatus('Caut propuneri…');
   try{
-    for(var i=0;i<cs.length&&out.length<6;i++){
-      var res=await search(cs[i].q),tk=tokens(cs[i].q);
-      for(var k=0;k<res.length&&out.length<6;k++){var r=res[k];if(seen[r.title]||!relevant(r,tk))continue;seen[r.title]=1;out.push(Object.assign({},r,{kind:cs[i].kind,label:cs[i].label,query:cs[i].q}));}
+    for(var i=0;i<cs.length&&out.length<18;i++){
+      var res=await searchC(cs[i]),tk=tokens(cs[i].q||'');
+      for(var k=0;k<res.length&&out.length<18;k++){var r=res[k];if(seen[r.title]||!relevant(r,tk))continue;seen[r.title]=1;out.push(Object.assign({},r,{kind:cs[i].kind,label:cs[i].label,query:cs[i].q}));}
     }
   }catch(e){setStatus('Fără conexiune la internet.');return;}
-  galCand=out;var g=$('#gal');g.innerHTML='';
-  out.forEach(function(r,i){var im=new Image();im.src=r.thumb.replace(/\/\d+px-/,'/330px-');im.onclick=function(){pickGallery(i,im);};g.appendChild(im);});
-  setStatus(out.length?'Atinge o miniatură ca s-o încerci pe ecran.':'Nu am găsit propuneri potrivite.');
+  galCand=out;galOff=0;showGal();
 }
 async function pickGallery(i,im){
   var r=galCand[i];setStatus('Descarc imaginea…');
@@ -905,9 +983,17 @@ async function autoImport(){ // dacă pui approved.json lângă index.html în r
 function openMenu(){$('#back').style.display='block';$('#menu').classList.add('open');updateCacheStatus();wlNote();}
 function closeMenu(){$('#back').style.display='none';$('#menu').classList.remove('open');}
 function syncSettings(){
-  $('#sDim').checked=S.dim;$('#sStart').value=S.start;$('#sEnd').value=S.end;$('#sLevel').value=S.level;$('#sText').checked=S.text;$('#sCover').checked=S.cover;$('#sDays').value=String(S.days);
+  $('#sDim').checked=S.dim;$('#sStart').value=S.start;$('#sEnd').value=S.end;$('#sLevel').value=S.level;$('#sText').checked=S.text;$('#sCover').checked=S.cover;$('#sOnly').checked=S.onlyAp;$('#sDays').value=String(S.days);
+}
+async function apFallback(iso){
+  var rows=await idbRange('kv','ap:','ap:~'),ok=[];
+  for(var i=0;i<rows.length;i++){if(await idbGet('blobs',rows[i].value.title))ok.push(rows[i].value);}
+  if(!ok.length)return null;
+  return Object.assign({},ok[dayNum(iso)%ok.length],{kind:'offline',label:'Icoană aprobată din altă zi (încă nu ai aprobat una pentru această zi)'});
 }
 function bind(){
+  $('#gmore').addEventListener('click',function(){if(!galCand.length)return loadGallery();galOff+=6;showGal();});
+  $('#sOnly').addEventListener('change',function(){S.onlyAp=$('#sOnly').checked;saveS();show(state.iso);});
   $('#gbtn').addEventListener('click',loadGallery);
   $('#up').addEventListener('change',function(){onFile($('#up').files[0]);$('#up').value='';});
   $('#apr').addEventListener('click',toggleApprove);
