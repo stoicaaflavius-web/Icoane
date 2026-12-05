@@ -55,6 +55,18 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#e8e2d4;
 #status{font-size:13px;color:#a99a76;margin-top:8px;min-height:18px}
 label.chk{display:flex;gap:8px;align-items:center}
 .note{font-size:12px;color:#7d745f;margin-top:16px}
+body.cover .layer{padding:0}
+body.cover .layer img{width:100%;height:100%;object-fit:cover;box-shadow:none}
+body.cover #bar{padding-top:80px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.55) 40%,rgba(0,0,0,.9))}
+.fbtn{background:#2a251d;color:#eadfc4;border:1px solid #4a4132;border-radius:10px;padding:10px 13px;font:15px -apple-system,system-ui,sans-serif;display:inline-block}
+#gal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+#gal img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;border:2px solid transparent;background:#222}
+#gal img.sel{border-color:#d9b45a}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
+#cal div{text-align:center;padding:7px 0;border-radius:8px;background:#1d1a15;font-size:14px;border:1px solid #3a3326}
+#cal div.ok{background:#1f5a2b;border-color:#3fae57;color:#fff}
+#cal div.cur{outline:2px solid #d9b45a}
+.ok-t{color:#5fd07a;margin-top:6px}
 </style>
 </head>
 <body>
@@ -84,12 +96,22 @@ label.chk{display:flex;gap:8px;align-items:center}
   </div>
   <div id="status"></div>
 
+  <h3>Aprobare icoană</h3>
+  <div class="row"><button id="gbtn">Propuneri din galerie</button><label class="fbtn">Încarcă din telefon<input type="file" id="up" accept="image/*" hidden></label></div>
+  <div id="gal"></div>
+  <div class="row"><button id="apr">Aprobă și blochează icoana</button></div>
+  <h3>Calendar aprobări</h3>
+  <div class="row sp"><button id="cp">‹</button><span id="calt"></span><button id="cn">›</button></div>
+  <div id="cal"></div>
+  <div class="row"><button id="exp">Exportă backup</button><label class="fbtn">Importă backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+
   <h3>Setări</h3>
   <div class="row"><label class="chk"><input type="checkbox" id="sDim"> Întunecare automată noaptea</label></div>
   <div class="row">de la <input type="number" id="sStart" min="0" max="23"> :00 până la <input type="number" id="sEnd" min="0" max="23"> :00</div>
   <div class="row">Cât de întunecat: <input type="range" id="sLevel" min="30" max="95"></div>
   <div class="row"><button id="night">Testează modul de noapte</button></div>
-  <div class="row"><label class="chk"><input type="checkbox" id="sText"> Arată data și numele sărbătorii</label></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="sCover"> Mod Icoană Reală (Full-Screen)</label></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="sText"> Arată data, crucea și numele sărbătorii</label></div>
   <div class="row">Pre-încarcă <select id="sDays"><option value="7">7 zile</option><option value="14">14 zile</option></select></div>
   <div class="row"><button id="clear">Șterge memoria locală</button></div>
   <div class="note" id="wlnote"></div>
@@ -529,7 +551,8 @@ function idbRange(s,lo,hi){
 
 /* ========================= WIKIMEDIA COMMONS ========================= */
 var API='https://commons.wikimedia.org/w/api.php';
-var BAD=['map','harta','church','interior','monastery','stamp','coin','cathedral','iconostasis','statue','grave','cemetery','relic','street','building','exterior','panorama'];
+var BAD=['map','harta','church','interior','monastery','stamp','coin','cathedral','iconostasis','statue','grave','cemetery','relic','street','building','exterior','panorama','biserica','manastirea','altar','exhibition','tourist','candle','oil lamp','glass case'];
+var BAD2=['interior','candle','reflection','frame','iconostasis','tourist','exhibit','display','photo of','photograph of'];
 var STOP={icon:1,orthodox:1,saint:1,the:1,and:1,of:1,icons:1,from:1,with:1,fresco:1};
 function tokens(q){return q.toLowerCase().split(/[^a-z]+/).filter(function(t){return t.length>2&&!STOP[t];});}
 var chain=Promise.resolve();
@@ -543,10 +566,10 @@ async function jfetch(url,kind){
   }
   throw new Error('HTTP retry');
 }
-async function search(q){
-  var ck='srch:'+q,c=await idbGet('kv',ck);
+async function search1(q,xt){
+  var ck='srch2:'+q+xt,c=await idbGet('kv',ck);
   if(c)return c;
-  var p=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:q+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'30',
+  var p=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:q+xt+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'30',
     prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1920'});
   var j=await queued(function(){return jfetch(API+'?'+p.toString(),'json');});
   var pages=Object.keys((j.query&&j.query.pages)||{}).map(function(k){return j.query.pages[k];});
@@ -554,12 +577,13 @@ async function search(q){
   pages.forEach(function(pg){
     var ii=pg.imageinfo&&pg.imageinfo[0];
     if(!ii||!/^image\/(jpeg|png)$/.test(ii.mime))return;
-    var w=ii.width,h=ii.height;if(Math.min(w,h)<600)return;
+    var w=ii.width,h=ii.height;if(Math.min(w,h)<700||h<w*1.05)return;
     var t=pg.title,tl=t.toLowerCase();
-    if(BAD.some(function(x){return tl.indexOf(x)>=0;}))return;
+    var m0=ii.extmetadata||{},dd=(tl+' '+stripHTML(m0.ImageDescription&&m0.ImageDescription.value)).toLowerCase();
+    if(BAD.some(function(x){return tl.indexOf(x)>=0;})||BAD2.some(function(x){return dd.indexOf(x)>=0;}))return;
     var md=ii.extmetadata||{},s=0;
     if(/icon|icoan|икон|ikon|εικόν/.test(tl))s+=5;
-    if(h>=w)s+=2;
+    if(h/w>=1.25&&h/w<=2.1)s+=3;if(/roman|român|brancov|horez|moldav|wallach|transylv|sticl/.test(tl))s+=3;if(xt)s+=2;
     s+=Math.min(w*h/1e6,4);
     s+=tk.filter(function(x){return tl.indexOf(x)>=0;}).length*1.5;
     out.push({title:t,thumb:ii.thumburl||ii.url,w:w,h:h,page:ii.descriptionurl,
@@ -570,6 +594,12 @@ async function search(q){
   var top=out.slice(0,15);
   await idbSet('kv',ck,top);
   return top;
+}
+async function search(q){
+  var a=[];try{a=await search1(q,' Romanian icoană');}catch(e){if(e instanceof TypeError)throw e;}
+  var b=await search1(q,''),seen={},out=[];
+  a.concat(b).forEach(function(r){if(!seen[r.title]){seen[r.title]=1;out.push(r);}});
+  out.sort(function(x,y){return y.s-x.s;});return out.slice(0,20);
 }
 async function getBlob(r){
   try{
@@ -583,6 +613,7 @@ function relevant(r,tk){if(!tk.length)return true;var s=(r.title+' '+r.desc).toL
 async function usedTitles(iso){
   var rows=await idbRange('kv','asg:'+addDays(iso,-30),'asg:'+addDays(iso,30)),s={};
   rows.forEach(function(r){if(r.key!=='asg:'+iso&&r.value)s[r.value.title]=1;});
+  for(var j=-30;j<=30;j++){if(!j)continue;var ap=await idbGet('kv','ap:'+apKey(dayInfo(addDays(iso,j))));if(ap)s[ap.title]=1;}
   return s;
 }
 /* Alege icoana zilei: dedicată → variații de praznic → perioadă liturgică → repertoriu general.
@@ -617,7 +648,7 @@ async function pickIcon(iso,opts){
 }
 
 /* ========================= STARE & UI ========================= */
-var DEF={dim:true,start:23,end:6,level:80,text:true,days:14};
+var DEF={cover:true,dim:true,start:23,end:6,level:80,text:true,days:14};
 var S=Object.assign({},DEF);
 try{var sv=JSON.parse(localStorage.getItem('iz-settings')||'null');if(sv)S=Object.assign(S,sv);}catch(e){}
 function saveS(){try{localStorage.setItem('iz-settings',JSON.stringify(S));}catch(e){}}
@@ -667,9 +698,10 @@ async function show(iso,opts){
   var tok=++state.tok;state.iso=iso;clearTimeout(state.retry);
   var info=dayInfo(iso);renderBar(info);renderInfo(info,null);
   if(!cur)setMsg('Se pregătește icoana zilei…');
-  var old=await idbGet('kv','asg:'+iso),asg=null;
+  var old=await idbGet('kv','asg:'+iso),asg=null,ap=await getAp(info);
   try{
-    if(old&&!opts.force&&await idbGet('blobs',old.title))asg=old;
+    if(ap)asg=ap;
+    else if(old&&!opts.force&&await idbGet('blobs',old.title))asg=old;
     else asg=await pickIcon(iso,opts);
   }catch(e){}
   if(!asg&&opts.force)asg=old;
@@ -700,7 +732,10 @@ function renderInfo(info,asg){
     if(meta.length)h+='<div class="mut">'+meta.join(' · ')+'</div>';
     if(asg.page&&asg.page.indexOf('https://commons.wikimedia.org/')===0)h+='<div class="mut"><a href="'+esc(asg.page)+'" target="_blank" rel="noopener">Pagina sursă (Wikimedia Commons)</a></div>';
   }
+  if(asg&&asg.approved)h+='<div class="ok-t">✔ Icoană aprobată (blocată)</div>';
   $('#info').innerHTML=h;
+  $('#apr').textContent=asg&&asg.approved?'Retrage aprobarea':'Aprobă și blochează icoana';$('#apr').disabled=!asg||asg.kind==='offline';
+  calM=info.iso.slice(0,7);drawCal();
   $('#dp').value=info.iso;
 }
 function setStatus(t){$('#status').textContent=t||'';}
@@ -712,7 +747,7 @@ async function prefetch(){
   try{
     var t=todayISO(),n=S.days;
     for(var i=0;i<n;i++){
-      var iso=addDays(t,i);setStatus('Pre-încărcare '+(i+1)+'/'+n+'…');
+      var iso=addDays(t,i);if(await getAp(dayInfo(iso)))continue;setStatus('Pre-încărcare '+(i+1)+'/'+n+'…');
       var a=await idbGet('kv','asg:'+iso);
       if(!(a&&await idbGet('blobs',a.title))){
         try{await pickIcon(iso);}catch(e){if(e instanceof TypeError)break;}
@@ -727,6 +762,7 @@ async function cleanup(){
   var t=todayISO(),rows=await idbRange('kv','asg:0000','asg:9999'),keep={},i;
   var lo=addDays(t,-2),hi=addDays(t,S.days+1);
   for(i=0;i<rows.length;i++){var d=rows[i].key.slice(4);if(d>=lo&&d<=hi)keep[rows[i].value.title]=1;}
+  (await idbRange('kv','ap:','ap:~')).forEach(function(r){keep[r.value.title]=1;});
   var keys=await idbKeys('blobs');
   for(i=0;i<keys.length;i++)if(!keep[keys[i]])await idbDel('blobs',keys[i]);
   var old=addDays(t,-45);
@@ -773,13 +809,114 @@ function tick(){
   }
 }
 
+
+/* ========================= CURATOR ========================= */
+function applyCover(){document.body.className=S.cover?'cover':'';}
+function apKey(info){return (info.prim&&info.prim===info.mob)?'m'+info.off:info.iso.slice(5);}
+async function getAp(info){var a=await idbGet('kv','ap:'+apKey(info));if(a&&await idbGet('blobs',a.title))return Object.assign({},a,{approved:true,iso:info.iso});return null;}
+var galCand=[],calM=null;
+async function useBlob(b,m){
+  var iso=state.iso,info=dayInfo(iso),k='ap:'+apKey(info),had=await idbGet('kv',k);
+  if(had)await idbDel('kv',k);
+  var asg=Object.assign({iso:iso,ts:Date.now()},m);
+  await idbSet('blobs',asg.title,b);await idbSet('kv','asg:'+iso,asg);
+  await display(asg);setMsg('');state.asg=asg;renderInfo(info,asg);
+  setStatus(had?'Aprobarea anterioară a fost retrasă. Apasă „Aprobă” dacă îți place.':'Apasă „Aprobă și blochează” ca să rămână definitivă.');
+}
+async function loadGallery(){
+  var info=dayInfo(state.iso),out=[],seen={},cs=candidates(info);setStatus('Caut propuneri…');
+  try{
+    for(var i=0;i<cs.length&&out.length<6;i++){
+      var res=await search(cs[i].q),tk=tokens(cs[i].q);
+      for(var k=0;k<res.length&&out.length<6;k++){var r=res[k];if(seen[r.title]||!relevant(r,tk))continue;seen[r.title]=1;out.push(Object.assign({},r,{kind:cs[i].kind,label:cs[i].label,query:cs[i].q}));}
+    }
+  }catch(e){setStatus('Fără conexiune la internet.');return;}
+  galCand=out;var g=$('#gal');g.innerHTML='';
+  out.forEach(function(r,i){var im=new Image();im.src=r.thumb.replace(/\/\d+px-/,'/330px-');im.onclick=function(){pickGallery(i,im);};g.appendChild(im);});
+  setStatus(out.length?'Atinge o miniatură ca s-o încerci pe ecran.':'Nu am găsit propuneri potrivite.');
+}
+async function pickGallery(i,im){
+  var r=galCand[i];setStatus('Descarc imaginea…');
+  try{
+    var b=await getBlob(r);if(!b){setStatus('Descărcare eșuată.');return;}
+    await useBlob(b,{title:r.title,kind:r.kind,label:r.label,query:r.query,page:r.page,artist:r.artist,license:r.license});
+    [].forEach.call($('#gal').children,function(x){x.className='';});im.className='sel';
+  }catch(e){setStatus('Fără conexiune la internet.');}
+}
+async function onFile(f){
+  if(!f)return;setStatus('Se comprimă imaginea…');
+  try{
+    var url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();
+    var sc=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(im.naturalWidth*sc);c.height=Math.round(im.naturalHeight*sc);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+    var b=await new Promise(function(r){c.toBlob(r,'image/jpeg',0.9);});
+    await useBlob(b,{title:'upload:'+state.iso+'-'+Date.now()+'.jpg',kind:'upload',label:'Încărcată de tine',query:'',page:'',artist:'',license:''});
+  }catch(e){setStatus('Nu am putut citi imaginea.');}
+}
+async function toggleApprove(){
+  var a=state.asg;if(!a||a.kind==='offline')return;
+  var info=dayInfo(state.iso),k='ap:'+apKey(info);
+  if(a.approved){await idbDel('kv',k);a=Object.assign({},a);delete a.approved;setStatus('Aprobare retrasă.');}
+  else{var rec=Object.assign({},a);delete rec.iso;await idbSet('kv',k,rec);a=Object.assign({},a,{approved:true});setStatus('Icoană aprobată și blocată.');}
+  state.asg=a;renderInfo(info,a);
+}
+async function drawCal(){
+  if(!calM)calM=state.iso.slice(0,7);
+  var y=+calM.slice(0,4),m=+calM.slice(5)-1,rows=await idbRange('kv','ap:','ap:~'),ok={},h='',i;
+  rows.forEach(function(r){ok[r.key.slice(3)]=1;});
+  var lead=(new Date(y,m,1,12).getDay()+6)%7,n=new Date(y,m+1,0).getDate();
+  'LMMJVSD'.split('').forEach(function(l){h+='<div style="background:none;border:0;color:#8c8068">'+l+'</div>';});
+  for(i=0;i<lead;i++)h+='<div style="background:none;border:0"></div>';
+  for(i=1;i<=n;i++){var iso=y+'-'+pad(m+1)+'-'+pad(i);h+='<div data-d="'+iso+'" class="'+(ok[apKey(dayInfo(iso))]?'ok':'')+(iso===state.iso?' cur':'')+'">'+i+'</div>';}
+  $('#cal').innerHTML=h;
+  var c=0,t=0,d=new Date(y,0,1,12);
+  while(d.getFullYear()===y){t++;if(ok[apKey(dayInfo(isoOf(d)))])c++;d.setDate(d.getDate()+1);}
+  $('#calt').textContent=LUNI[m]+' '+y+' · aprobate '+c+'/'+t;
+}
+async function exportAll(){
+  var rows=await idbRange('kv','ap:','ap:~'),parts=['{"v":1,"approved":{'],n=0;
+  if(!rows.length){setStatus('Nu ai nicio icoană aprobată încă.');return;}
+  setStatus('Se pregătește exportul…');
+  for(var i=0;i<rows.length;i++){
+    var b=await idbGet('blobs',rows[i].value.title);if(!b)continue;
+    var d=await new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(fr.result);};fr.readAsDataURL(b);});
+    parts.push((n++?',':'')+JSON.stringify(rows[i].key.slice(3))+':'+JSON.stringify(Object.assign({},rows[i].value,{data:d})));
+  }
+  parts.push('}}');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'application/json'}));
+  a.download='approved.json';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},1500);
+  setStatus('Exportate '+n+' icoane în approved.json.');
+}
+async function importObj(j){
+  var ks=Object.keys((j&&j.approved)||{}),n=0;
+  for(var i=0;i<ks.length;i++){var e=j.approved[ks[i]],b=await (await fetch(e.data)).blob();delete e.data;await idbSet('blobs',e.title,b);await idbSet('kv','ap:'+ks[i],e);n++;}
+  return n;
+}
+async function importFile(f){
+  if(!f)return;setStatus('Se importă…');
+  try{var n=await importObj(JSON.parse(await f.text()));setStatus('Importate '+n+' icoane aprobate.');show(state.iso);}catch(e){setStatus('Fișier invalid.');}
+}
+async function autoImport(){ // dacă pui approved.json lângă index.html în repository, se încarcă la prima pornire
+  try{if((await idbRange('kv','ap:','ap:~')).length)return;var r=await fetch('approved.json');if(!r.ok)return;await importObj(await r.json());show(state.iso);}catch(e){}
+}
+
 /* ----- meniu ----- */
 function openMenu(){$('#back').style.display='block';$('#menu').classList.add('open');updateCacheStatus();wlNote();}
 function closeMenu(){$('#back').style.display='none';$('#menu').classList.remove('open');}
 function syncSettings(){
-  $('#sDim').checked=S.dim;$('#sStart').value=S.start;$('#sEnd').value=S.end;$('#sLevel').value=S.level;$('#sText').checked=S.text;$('#sDays').value=String(S.days);
+  $('#sDim').checked=S.dim;$('#sStart').value=S.start;$('#sEnd').value=S.end;$('#sLevel').value=S.level;$('#sText').checked=S.text;$('#sCover').checked=S.cover;$('#sDays').value=String(S.days);
 }
 function bind(){
+  $('#gbtn').addEventListener('click',loadGallery);
+  $('#up').addEventListener('change',function(){onFile($('#up').files[0]);$('#up').value='';});
+  $('#apr').addEventListener('click',toggleApprove);
+  $('#exp').addEventListener('click',exportAll);
+  $('#imp').addEventListener('change',function(){importFile($('#imp').files[0]);$('#imp').value='';});
+  $('#sCover').addEventListener('change',function(){S.cover=$('#sCover').checked;saveS();applyCover();});
+  function mv(n){var p=calM.split('-').map(Number),d=new Date(p[0],p[1]-1+n,1,12);calM=isoOf(d).slice(0,7);drawCal();}
+  $('#cp').addEventListener('click',function(){mv(-1);});$('#cn').addEventListener('click',function(){mv(1);});
+  $('#cal').addEventListener('click',function(e){var d=e.target.getAttribute&&e.target.getAttribute('data-d');if(d)show(d);});
   var last=0;
   $('#stage').addEventListener('pointerup',function(){var n=Date.now();if(n-last<420){last=0;openMenu();}else last=n;});
   $('#bar').addEventListener('pointerup',function(){var n=Date.now();if(n-last<420){last=0;openMenu();}else last=n;});
@@ -791,6 +928,7 @@ function bind(){
   $('#next').addEventListener('click',function(){show(addDays(state.iso,1));});
   $('#today').addEventListener('click',function(){show(todayISO());});
   $('#other').addEventListener('click',function(){
+    if(state.asg&&state.asg.approved){setStatus('Icoana este aprobată și blocată. Retrage mai întâi aprobarea.');return;}
     if(!navigator.onLine){setStatus('Ai nevoie de internet pentru a căuta altă icoană.');return;}
     setStatus('Caut altă icoană…');show(state.iso,{force:true}).then(updateCacheStatus);
   });
@@ -822,7 +960,7 @@ function touchIcon(){
 }
 
 function init(){
-  syncSettings();bind();touchIcon();applyDim();lockScreen();
+  syncSettings();bind();touchIcon();applyDim();applyCover();lockScreen();autoImport();
   setInterval(tick,20000);
   try{if(!localStorage.getItem('iz-hint')){var h=$('#hint');setTimeout(function(){h.style.opacity=.8;},1500);setTimeout(function(){h.style.opacity=0;},8000);localStorage.setItem('iz-hint','1');}}catch(e){}
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){});
